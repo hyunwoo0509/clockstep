@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MAX_OUTPUT_TOKENS, VISITOR_LIMIT_MESSAGE } from '../src/llm/hosted';
-import { handleApproaches, handleGenerate, handleGenerations, handleQuota } from './handlers';
-import type { ApiCall } from './http';
-import { resetKvForTests } from './kv';
+import { MAX_OUTPUT_TOKENS, VISITOR_LIMIT_MESSAGE } from '../src/llm/hosted.js';
+import { handleApproaches, handleGenerate, handleGenerations, handleQuota } from './handlers.js';
+import type { ApiCall } from './http.js';
+import { resetKvForTests } from './kv.js';
 
 const board = { arrays: [], collections: [], grids: [], graphs: [], tables: [], variables: [] };
 

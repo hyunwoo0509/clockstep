@@ -1,4 +1,4 @@
-import type { CachedGeneration, GenerationCache } from './types';
+import type { CachedGeneration, GenerationCache } from './types.js';
 
 const DB_NAME = 'clockstep';
 const DB_VERSION = 1;

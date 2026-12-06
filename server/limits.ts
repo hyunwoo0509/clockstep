@@ -1,5 +1,5 @@
-import { DEFAULT_GLOBAL_DAILY_LIMIT, SUGGEST_DAILY_LIMIT, VISITOR_DAILY_LIMIT, VISITOR_LIMIT_MESSAGE, GLOBAL_LIMIT_MESSAGE } from '../src/llm/hosted';
-import type { Kv } from './kv';
+import { DEFAULT_GLOBAL_DAILY_LIMIT, SUGGEST_DAILY_LIMIT, VISITOR_DAILY_LIMIT, VISITOR_LIMIT_MESSAGE, GLOBAL_LIMIT_MESSAGE } from '../src/llm/hosted.js';
+import type { Kv } from './kv.js';
 
 export type QuotaBucket = 'generation' | 'suggest';
 

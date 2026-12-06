@@ -1,14 +1,14 @@
-import { identifyProblem } from '../src/core/canonical';
-import { MAX_PROBLEM_CHARS } from '../src/core/types';
-import { MAX_APPROACH_TOKENS, MAX_OUTPUT_TOKENS, resolveHostedModel } from '../src/llm/hosted';
-import { approachSystemPrompt, approachUserPrompt, GENERIC_APPROACH_NOTE, parseApproachSuggestions } from '../src/llm/suggest';
-import { APPROACHES } from '../src/approaches';
-import { hashIp } from './ip';
-import { getKv } from './kv';
-import { consumeQuota, peekGenerationQuota } from './limits';
-import { completeOpenRouter, OpenRouterError } from './openrouter';
-import { isApproachId, isProblemId, lookupGeneration, sanitizeGeneration, writeGeneration } from './generationStore';
-import { jsonResult, promptField, type ApiCall, type ApiResult } from './http';
+import { identifyProblem } from '../src/core/canonical.js';
+import { MAX_PROBLEM_CHARS } from '../src/core/types.js';
+import { MAX_APPROACH_TOKENS, MAX_OUTPUT_TOKENS, resolveHostedModel } from '../src/llm/hosted.js';
+import { approachSystemPrompt, approachUserPrompt, GENERIC_APPROACH_NOTE, parseApproachSuggestions } from '../src/llm/suggest.js';
+import { APPROACHES } from '../src/approaches.js';
+import { hashIp } from './ip.js';
+import { getKv } from './kv.js';
+import { consumeQuota, peekGenerationQuota } from './limits.js';
+import { completeOpenRouter, OpenRouterError } from './openrouter.js';
+import { isApproachId, isProblemId, lookupGeneration, sanitizeGeneration, writeGeneration } from './generationStore.js';
+import { jsonResult, promptField, type ApiCall, type ApiResult } from './http.js';
 
 const APPROACH_TTL_SECONDS = 60 * 60 * 24 * 7;
 

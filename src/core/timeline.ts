@@ -1,6 +1,6 @@
-import type { Frame } from './types';
-import { fanfare } from './cues';
-import { scheduleCue, type Note } from '../audio/synth';
+import type { Frame } from './types.js';
+import { fanfare } from './cues.js';
+import { scheduleCue, type Note } from '../audio/synth.js';
 
 export const FPS = 30;
 export const INTRO_SEC = 1.15;

@@ -1,6 +1,6 @@
-import type { Frame } from '../core/types';
-import { drawBoard } from './drawBoard';
-import { fill, palette, setFont, wrap, type Paint } from './palette';
+import type { Frame } from '../core/types.js';
+import { drawBoard } from './drawBoard.js';
+import { fill, palette, setFont, wrap, type Paint } from './palette.js';
 
 export interface ReelPlay {
   phase: 'play';

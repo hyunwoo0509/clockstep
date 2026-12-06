@@ -1,5 +1,5 @@
-import type { GraphEdgeInput, GraphNodeInput, VizEvent } from '../core/types';
-import { STEP_CAP, TIME_LIMIT_MS } from '../core/types';
+import type { GraphEdgeInput, GraphNodeInput, VizEvent } from '../core/types.js';
+import { STEP_CAP, TIME_LIMIT_MS } from '../core/types.js';
 
 export interface RecorderLimits {
   stepCap: number;
@@ -10,8 +10,10 @@ export interface RecorderLimits {
 function text(value: unknown): string {
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value == null) return '';
   try {
-    return JSON.stringify(value);
+    const json = JSON.stringify(value);
+    return typeof json === 'string' ? json : '';
   } catch {
     return String(value);
   }
@@ -35,7 +37,8 @@ function strings(rows: unknown): string[] {
 
 /**
  * The instrumentation surface generated solutions call.
- * Every method appends a plain event. `caption` is what commits a visible frame.
+ * Every method appends a plain event and returns undefined. It does not read or
+ * store values for the algorithm. `caption` is what commits a visible frame.
  */
 export function createRecorder(limits: RecorderLimits = {
   stepCap: STEP_CAP,
@@ -92,12 +95,15 @@ export function createRecorder(limits: RecorderLimits = {
     },
     put(name: unknown, key: unknown, value: unknown) {
       push({ op: 'put', name: text(name), key: text(key), value: text(value) });
+      return undefined;
     },
     lookup(name: unknown, key: unknown) {
       push({ op: 'lookup', name: text(name), key: text(key) });
+      return undefined;
     },
     drop(name: unknown, key: unknown) {
       push({ op: 'drop', name: text(name), key: text(key) });
+      return undefined;
     },
     stack(name: unknown) {
       push({ op: 'stack', name: text(name) });
@@ -110,12 +116,14 @@ export function createRecorder(limits: RecorderLimits = {
     },
     pop(name: unknown) {
       push({ op: 'pop', name: text(name) });
+      return undefined;
     },
     enqueue(name: unknown, value: unknown) {
       push({ op: 'enqueue', name: text(name), value: text(value) });
     },
     dequeue(name: unknown) {
       push({ op: 'dequeue', name: text(name) });
+      return undefined;
     },
     grid(name: unknown, rows: unknown) {
       push({ op: 'grid', name: text(name), rows: strings(rows) });

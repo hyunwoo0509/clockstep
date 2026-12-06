@@ -1,4 +1,4 @@
-import type { CachedGeneration, GenerationCache } from './types';
+import type { CachedGeneration, GenerationCache } from './types.js';
 
 export class MemoryCache implements GenerationCache {
   private readonly entries: CachedGeneration[] = [];

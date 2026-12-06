@@ -1,8 +1,8 @@
-import { fanfare } from '../core/cues';
-import { scheduleCue, type Note } from '../audio/synth';
-import { frameDurationMs, FPS } from '../core/timeline';
-import type { Frame } from '../core/types';
-import type { ReelSlide } from '../render/drawReel';
+import { fanfare } from '../core/cues.js';
+import { scheduleCue, type Note } from '../audio/synth.js';
+import { frameDurationMs, FPS } from '../core/timeline.js';
+import type { Frame } from '../core/types.js';
+import type { ReelSlide } from '../render/drawReel.js';
 
 export interface ReelSection {
   approach: string;

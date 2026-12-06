@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fnv1a, identifyProblem, tokenSimilarity } from './canonical';
+import { fnv1a, identifyProblem, tokenSimilarity } from './canonical.js';
 
 describe('problem identity', () => {
   it('reads a leetcode number and slug as aliases of one id', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandApproaches, pickerOptions } from './approaches';
+import { expandApproaches, pickerOptions } from './approaches.js';
 
 describe('approach picker', () => {
   it('uses suggested approaches for show-several instead of brute force and two pointers', () => {

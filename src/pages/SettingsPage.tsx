@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { providers } from '../llm/providers';
-import { loadSettings, saveSettings, type ProviderId, type Settings } from '../settings';
+import { providers } from '../llm/providers.js';
+import { loadSettings, saveSettings, type ProviderId, type Settings } from '../settings.js';
 
 export function SettingsPage({ onSaved }: { onSaved: (settings: Settings) => void }) {
   const [settings, setSettings] = useState<Settings>(() => loadSettings());

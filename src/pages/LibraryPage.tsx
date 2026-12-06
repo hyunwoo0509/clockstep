@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { bestOf } from '../cache/policy';
-import type { CachedGeneration, GenerationCache } from '../cache/types';
+import { bestOf } from '../cache/policy.js';
+import type { CachedGeneration, GenerationCache } from '../cache/types.js';
 
 export function LibraryPage({ cache, onOpen }: { cache: GenerationCache | null; onOpen: (entries: CachedGeneration[]) => void }) {
   const [entries, setEntries] = useState<CachedGeneration[]>([]);

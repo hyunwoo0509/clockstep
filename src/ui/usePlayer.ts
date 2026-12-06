@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { frameDurationMs } from '../core/timeline';
-import type { Cue, Frame } from '../core/types';
+import { frameDurationMs } from '../core/timeline.js';
+import type { Cue, Frame } from '../core/types.js';
 
 export interface Player {
   index: number;

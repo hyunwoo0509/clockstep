@@ -1,5 +1,5 @@
-import { scheduleCue } from './synth';
-import type { Cue } from '../core/types';
+import { scheduleCue } from './synth.js';
+import type { Cue } from '../core/types.js';
 
 /**
  * Live playback uses the same note schedule as the offline renderer.

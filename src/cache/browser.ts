@@ -1,7 +1,7 @@
-import { seedDemos } from '../demos/catalog';
-import type { GenerationCache } from './types';
-import { IndexedDbCache } from './indexeddb';
-import { MemoryCache } from './memory';
+import { seedDemos } from '../demos/catalog.js';
+import type { GenerationCache } from './types.js';
+import { IndexedDbCache } from './indexeddb.js';
+import { MemoryCache } from './memory.js';
 
 /** Prefer IndexedDB. If the browser blocks it, keep the library in memory for this tab. */
 export async function openAppCache(): Promise<GenerationCache> {

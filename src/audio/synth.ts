@@ -1,4 +1,4 @@
-import type { Cue, Wave } from '../core/types';
+import type { Cue, Wave } from '../core/types.js';
 
 export interface Note {
   freq: number;

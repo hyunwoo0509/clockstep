@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GLOBAL_LIMIT_MESSAGE, VISITOR_DAILY_LIMIT, VISITOR_LIMIT_MESSAGE } from '../src/llm/hosted';
-import { hashIp } from './ip';
-import { createMemoryKv, kvString, MEMORY_KV_WARNING, resetKvForTests, getKv } from './kv';
-import { consumeQuota, peekGenerationQuota } from './limits';
+import { GLOBAL_LIMIT_MESSAGE, VISITOR_DAILY_LIMIT, VISITOR_LIMIT_MESSAGE } from '../src/llm/hosted.js';
+import { hashIp } from './ip.js';
+import { createMemoryKv, kvString, MEMORY_KV_WARNING, resetKvForTests, getKv } from './kv.js';
+import { consumeQuota, peekGenerationQuota } from './limits.js';
 
 afterEach(() => {
   delete process.env.GLOBAL_DAILY_LIMIT;

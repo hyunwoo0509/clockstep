@@ -1,7 +1,7 @@
-import { APPROACHES, type ApproachOption } from '../approaches';
-import { getProvider } from './providers';
-import { VISITOR_LIMIT_MESSAGE } from './hosted';
-import type { ProviderId } from '../settings';
+import { APPROACHES, type ApproachOption } from '../approaches.js';
+import { getProvider } from './providers.js';
+import { VISITOR_LIMIT_MESSAGE } from './hosted.js';
+import type { ProviderId } from '../settings.js';
 
 const RESERVED = new Set(['auto', 'several', 'optimal']);
 

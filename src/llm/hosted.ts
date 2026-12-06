@@ -1,4 +1,4 @@
-import type { CachedGeneration } from '../cache/types';
+import type { CachedGeneration } from '../cache/types.js';
 
 /** Models the hosted proxy will call. Anything else is rejected. */
 export const HOSTED_MODELS = ['deepseek/deepseek-v4-flash', 'openai/gpt-5-mini'] as const;

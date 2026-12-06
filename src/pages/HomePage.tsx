@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { APPROACHES, type ApproachOption } from '../approaches';
-import { demoEntries } from '../demos/catalog';
-import { DEFAULT_HOSTED_MODEL, isHostedModel } from '../llm/hosted';
-import type { ProviderId } from '../settings';
-import { providers } from '../llm/providers';
-import { Stage } from '../ui/Stage';
-import { usePlayer } from '../ui/usePlayer';
+import { APPROACHES, type ApproachOption } from '../approaches.js';
+import { demoEntries } from '../demos/catalog.js';
+import { DEFAULT_HOSTED_MODEL, isHostedModel } from '../llm/hosted.js';
+import type { ProviderId } from '../settings.js';
+import { providers } from '../llm/providers.js';
+import { Stage } from '../ui/Stage.js';
+import { usePlayer } from '../ui/usePlayer.js';
 
 export interface Composer {
   problemText: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { demoEntries, DEMOS } from './catalog';
-import { executeSolution } from '../sandbox/execute';
+import { demoEntries, DEMOS } from './catalog.js';
+import { executeSolution } from '../sandbox/execute.js';
 
 function binarySearch(ids: number[], target: number): number {
   let lo = 0;

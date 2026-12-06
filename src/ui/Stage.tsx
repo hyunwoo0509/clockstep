@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { drawBoard } from '../render/drawBoard';
-import { drawReel } from '../render/drawReel';
-import type { Frame } from '../core/types';
-import type { Player } from './usePlayer';
+import { drawBoard } from '../render/drawBoard.js';
+import { drawReel } from '../render/drawReel.js';
+import type { Frame } from '../core/types.js';
+import type { Player } from './usePlayer.js';
 
 export function Stage({
   frames,

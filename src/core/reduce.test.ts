@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { reduceEvents } from './reduce';
-import { validateTrace } from './validate';
-import type { VizEvent } from './types';
+import { reduceEvents } from './reduce.js';
+import { validateTrace } from './validate.js';
+import type { VizEvent } from './types.js';
 
 describe('trace reducer', () => {
   it('turns captions into frames and replays swaps', () => {

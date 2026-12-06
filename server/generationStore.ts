@@ -1,7 +1,7 @@
-import { approachMatches, bestOf, scoreOf } from '../src/cache/policy';
-import type { CachedGeneration } from '../src/cache/types';
-import { MAX_CODE_CHARS, MIN_FRAMES } from '../src/core/types';
-import type { Kv } from './kv';
+import { approachMatches, bestOf, scoreOf } from '../src/cache/policy.js';
+import type { CachedGeneration } from '../src/cache/types.js';
+import { MAX_CODE_CHARS, MIN_FRAMES } from '../src/core/types.js';
+import type { Kv } from './kv.js';
 
 const MAX_JSON_CHARS = 250_000;
 const GEN_TTL_SECONDS = 60 * 60 * 24 * 30;

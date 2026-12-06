@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { executeSolution } from './execute';
+import { executeSolution } from './execute.js';
 
 const pair = `function solve(input, viz) {
   var nums = input.nums;

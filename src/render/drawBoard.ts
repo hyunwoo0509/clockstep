@@ -1,6 +1,6 @@
-import { detectValueSwap, easeOut } from '../core/timeline';
-import type { ArrayView, Board, CollectionView, GraphView, GridView, TableView } from '../core/types';
-import { box, fill, palette, roleColor, setFont, type Paint, type Rect } from './palette';
+import { detectValueSwap, easeOut } from '../core/timeline.js';
+import type { ArrayView, Board, CollectionView, GraphView, GridView, TableView } from '../core/types.js';
+import { box, fill, palette, roleColor, setFont, type Paint, type Rect } from './palette.js';
 
 function inset(rect: Rect, pad: number): Rect {
   return { x: rect.x + pad, y: rect.y + pad, w: Math.max(0, rect.w - pad * 2), h: Math.max(0, rect.h - pad * 2) };

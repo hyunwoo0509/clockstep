@@ -1,4 +1,4 @@
-import type { Player } from './usePlayer';
+import type { Player } from './usePlayer.js';
 
 const SPEEDS = [0.5, 1, 1.5, 2, 3];
 

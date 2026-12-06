@@ -1,4 +1,4 @@
-import { betterCue, blip, fanfare, pair, pitchFor } from './cues';
+import { betterCue, blip, fanfare, pair, pitchFor } from './cues.js';
 import type {
   ArrayView,
   Board,
@@ -10,8 +10,8 @@ import type {
   TableView,
   VarView,
   VizEvent,
-} from './types';
-import { ROLES, TRANSIENT_ROLES } from './types';
+} from './types.js';
+import { ROLES, TRANSIENT_ROLES } from './types.js';
 
 const ROLE_SET = new Set<string>(ROLES);
 

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { dispatch } from './handlers';
-import { ipFromHeaders } from './ip';
-import type { ApiCall } from './http';
+import { dispatch } from './handlers.js';
+import { ipFromHeaders } from './ip.js';
+import type { ApiCall } from './http.js';
 
 const MAX_BODY = 300_000;
 

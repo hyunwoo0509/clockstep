@@ -1,5 +1,5 @@
-import { reduceEvents } from './reduce';
-import type { Frame, Trace, VizEvent } from './types';
+import { reduceEvents } from './reduce.js';
+import type { Frame, Trace, VizEvent } from './types.js';
 
 export function validateTrace(events: VizEvent[]): Trace {
   if (!Array.isArray(events) || events.length === 0) {

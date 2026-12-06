@@ -1,4 +1,4 @@
-import type { Cue } from './types';
+import type { Cue } from './types.js';
 
 const SCALE = [0, 2, 4, 7, 9];
 

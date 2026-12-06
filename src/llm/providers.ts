@@ -1,6 +1,6 @@
-import type { CachedGeneration } from '../cache/types';
-import { DEFAULT_HOSTED_MODEL, HostedCacheHit, VISITOR_LIMIT_MESSAGE } from './hosted';
-import type { ProviderId } from '../settings';
+import type { CachedGeneration } from '../cache/types.js';
+import { DEFAULT_HOSTED_MODEL, HostedCacheHit, VISITOR_LIMIT_MESSAGE } from './hosted.js';
+import type { ProviderId } from '../settings.js';
 
 export interface LlmRequest {
   apiKey: string;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryCache } from './memory';
-import { approachMatches, bestOf, fuzzyCandidates, scoreOf } from './policy';
-import { RemoteSharedCache } from './remote';
-import type { CachedGeneration } from './types';
-import { demoEntries } from '../demos/catalog';
+import { MemoryCache } from './memory.js';
+import { approachMatches, bestOf, fuzzyCandidates, scoreOf } from './policy.js';
+import { RemoteSharedCache } from './remote.js';
+import type { CachedGeneration } from './types.js';
+import { demoEntries } from '../demos/catalog.js';
 
 function entry(patch: Partial<CachedGeneration>): CachedGeneration {
   const base = demoEntries()[0];

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { clearAttempts, loadAttempts, summarize } from '../scorecard';
+import { clearAttempts, loadAttempts, summarize } from '../scorecard.js';
 
 export function ScorecardPage() {
   const [rows, setRows] = useState(() => summarize(loadAttempts()));

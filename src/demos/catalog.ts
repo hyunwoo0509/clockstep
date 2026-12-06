@@ -1,7 +1,7 @@
-import { identityKeys, identifyProblem } from '../core/canonical';
-import { executeSolution, type TestCase } from '../sandbox/execute';
-import { scoreOf } from '../cache/policy';
-import type { CachedGeneration } from '../cache/types';
+import { identityKeys, identifyProblem } from '../core/canonical.js';
+import { executeSolution, type TestCase } from '../sandbox/execute.js';
+import { scoreOf } from '../cache/policy.js';
+import type { CachedGeneration } from '../cache/types.js';
 
 export interface DemoSpec {
   problemId: string;

@@ -1,8 +1,8 @@
-import { cloneJson, sameValue } from '../core/equal';
-import { validateTrace } from '../core/validate';
-import type { Trace } from '../core/types';
-import { MAX_CODE_CHARS, STEP_CAP, TIME_LIMIT_MS } from '../core/types';
-import { createRecorder, type VizApi } from './api';
+import { cloneJson, sameValue } from '../core/equal.js';
+import { validateTrace } from '../core/validate.js';
+import type { Trace } from '../core/types.js';
+import { MAX_CODE_CHARS, STEP_CAP, TIME_LIMIT_MS } from '../core/types.js';
+import { createRecorder, type VizApi } from './api.js';
 
 export interface TestCase {
   name: string;

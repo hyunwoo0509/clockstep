@@ -1,4 +1,4 @@
-import { executeSolution, type ExecuteOptions, type ExecuteResult, type TestCase } from './execute';
+import { executeSolution, type ExecuteOptions, type ExecuteResult, type TestCase } from './execute.js';
 
 /**
  * Browser entry: run inside a worker so a tight loop can be killed.

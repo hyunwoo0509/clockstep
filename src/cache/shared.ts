@@ -1,5 +1,5 @@
-import type { CachedGeneration } from './types';
-import type { SharedLibrary } from '../llm/generate';
+import type { CachedGeneration } from './types.js';
+import type { SharedLibrary } from '../llm/generate.js';
 
 export function browserSharedLibrary(): SharedLibrary {
   return {

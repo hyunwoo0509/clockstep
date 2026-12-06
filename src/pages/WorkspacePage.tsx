@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { CachedGeneration } from '../cache/types';
-import { exportReel } from '../export/exportVideo';
-import { Stage } from '../ui/Stage';
-import { Transport } from '../ui/Transport';
-import { usePlayer } from '../ui/usePlayer';
-import type { Cue } from '../core/types';
-import type { Composer } from './HomePage';
+import type { CachedGeneration } from '../cache/types.js';
+import { exportReel } from '../export/exportVideo.js';
+import { Stage } from '../ui/Stage.js';
+import { Transport } from '../ui/Transport.js';
+import { usePlayer } from '../ui/usePlayer.js';
+import type { Cue } from '../core/types.js';
+import type { Composer } from './HomePage.js';
 
 function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { planReel } from '../export/reel';
-import { demoEntries } from '../demos/catalog';
-import { renderNotes, rms } from './synth';
+import { planReel } from '../export/reel.js';
+import { demoEntries } from '../demos/catalog.js';
+import { renderNotes, rms } from './synth.js';
 
 describe('chiptune and reel timing', () => {
   it('renders a deterministic non-silent buffer', () => {

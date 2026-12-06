@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { getProvider } from './providers';
-import { approachSystemPrompt, parseApproachSuggestions } from './suggest';
-import { DEFAULT_SETTINGS, missingProviderKey } from '../settings';
+import { getProvider } from './providers.js';
+import { approachSystemPrompt, parseApproachSuggestions } from './suggest.js';
+import { DEFAULT_SETTINGS, missingProviderKey } from '../settings.js';
 
 describe('approach suggestions', () => {
   it('keeps a tree-shaped reply and drops the generic chip list', () => {

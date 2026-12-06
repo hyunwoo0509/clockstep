@@ -1,4 +1,4 @@
-import type { CachedGeneration, GenerationCache } from './types';
+import type { CachedGeneration, GenerationCache } from './types.js';
 
 /**
  * Contract for a future shared library. Not wired to a server.

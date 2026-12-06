@@ -1,16 +1,16 @@
-import { approachBrief, approachById } from '../approaches';
-import { identityKeys, identifyProblem } from '../core/canonical';
-import { MIN_FRAMES } from '../core/types';
-import { approachMatches, bestOf, fuzzyCandidates, matchesProblem, scoreOf, type FuzzyHit } from '../cache/policy';
-import type { CachedGeneration, GenerationCache } from '../cache/types';
-import { formatFailure, type ExecuteResult } from '../sandbox/execute';
-import { runSandboxed } from '../sandbox/client';
-import { recordAttempt } from '../scorecard';
-import { HostedCacheHit } from './hosted';
-import { retryPrompt, systemPrompt, userPrompt } from './prompt';
-import { parseSolution, type SolutionDraft } from './parse';
-import { assertModel, type LlmProvider } from './providers';
-import { providerNeedsKey, type ProviderId } from '../settings';
+import { approachBrief, approachById } from '../approaches.js';
+import { identityKeys, identifyProblem } from '../core/canonical.js';
+import { MIN_FRAMES } from '../core/types.js';
+import { approachMatches, bestOf, fuzzyCandidates, matchesProblem, scoreOf, type FuzzyHit } from '../cache/policy.js';
+import type { CachedGeneration, GenerationCache } from '../cache/types.js';
+import { formatFailure, type ExecuteResult } from '../sandbox/execute.js';
+import { runSandboxed } from '../sandbox/client.js';
+import { recordAttempt } from '../scorecard.js';
+import { HostedCacheHit } from './hosted.js';
+import { retryPrompt, systemPrompt, userPrompt } from './prompt.js';
+import { parseSolution, type SolutionDraft } from './parse.js';
+import { assertModel, type LlmProvider } from './providers.js';
+import { providerNeedsKey, type ProviderId } from '../settings.js';
 
 export interface ModelChoice {
   provider: LlmProvider;

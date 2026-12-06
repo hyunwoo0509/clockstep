@@ -1,5 +1,5 @@
-import { FUZZY_THRESHOLD, tokensOf, tokenSimilarity } from '../core/canonical';
-import type { CachedGeneration } from './types';
+import { FUZZY_THRESHOLD, tokensOf, tokenSimilarity } from '../core/canonical.js';
+import type { CachedGeneration } from './types.js';
 
 export function scoreOf(steps: number, tests: { passed: boolean }[]): number {
   const total = tests.length || 1;

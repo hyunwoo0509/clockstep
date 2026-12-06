@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryCache } from '../cache/memory';
-import { identifyProblem } from '../core/canonical';
-import { demoEntries } from '../demos/catalog';
-import { clearAttempts, loadAttempts, summarize } from '../scorecard';
-import { resolveRequest } from './generate';
-import { HostedCacheHit } from './hosted';
-import { parseSolution } from './parse';
-import { assertModel, type LlmProvider } from './providers';
+import { MemoryCache } from '../cache/memory.js';
+import { identifyProblem } from '../core/canonical.js';
+import { demoEntries } from '../demos/catalog.js';
+import { clearAttempts, loadAttempts, summarize } from '../scorecard.js';
+import { resolveRequest } from './generate.js';
+import { HostedCacheHit } from './hosted.js';
+import { parseSolution } from './parse.js';
+import { assertModel, type LlmProvider } from './providers.js';
 
 const found = demoEntries().find((entry) => entry.approachId === 'hash-map');
 if (!found) throw new Error('missing hash demo');

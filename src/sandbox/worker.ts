@@ -1,4 +1,4 @@
-import { executeSolution, type TestCase } from './execute';
+import { executeSolution, type TestCase } from './execute.js';
 
 interface RequestMessage {
   code: string;

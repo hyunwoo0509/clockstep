@@ -1,5 +1,5 @@
-import { ipFromHeaders } from './ip';
-import type { ApiCall, ApiResult } from './http';
+import { ipFromHeaders } from './ip.js';
+import type { ApiCall, ApiResult } from './http.js';
 
 export interface NodeApiRequest {
   method?: string;

@@ -1,5 +1,5 @@
-import type { Trace } from '../core/types';
-import type { CaseResult } from '../sandbox/execute';
+import type { Trace } from '../core/types.js';
+import type { CaseResult } from '../sandbox/execute.js';
 
 /** A verified generation. Video is not stored here; it is re-rendered from the trace. */
 export interface CachedGeneration {

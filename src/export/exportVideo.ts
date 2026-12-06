@@ -1,8 +1,8 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
-import { renderNotes } from '../audio/synth';
-import { FPS } from '../core/timeline';
-import { drawReel } from '../render/drawReel';
-import { planReel, reelFrameCount, type ReelSection } from './reel';
+import { renderNotes } from '../audio/synth.js';
+import { FPS } from '../core/timeline.js';
+import { drawReel } from '../render/drawReel.js';
+import { planReel, reelFrameCount, type ReelSection } from './reel.js';
 
 export interface ExportRequest {
   sections: ReelSection[];
