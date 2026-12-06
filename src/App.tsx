@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { expandApproaches, pickerOptions, type ApproachOption } from './approaches.js';
 import { openAppCache } from './cache/browser.js';
-import { browserSharedLibrary, fetchBillingEnabled, fetchHostedQuota, startBillingPortal, startCheckout, type HostedQuota } from './cache/shared.js';
+import { browserSharedLibrary, fetchBillingEnabled, fetchHostedQuota, startBillingPortal, startCheckout, syncCheckout, type HostedQuota } from './cache/shared.js';
 import type { CachedGeneration, GenerationCache } from './cache/types.js';
 import { demoEntries } from './demos/catalog.js';
 import { AuthBar } from './auth/AuthBar.js';
@@ -121,6 +121,26 @@ export function App() {
       cancel = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (page !== 'account' || !auth.signedIn) return;
+    const sessionId = new URLSearchParams(window.location.search).get('session_id');
+    if (!sessionId) return;
+    let cancel = false;
+    void syncCheckout(sessionId)
+      .then(() => fetchHostedQuota())
+      .then((next) => {
+        if (cancel) return;
+        if (next) setQuota(next);
+        setAccountNotice(next?.plan === 'pro' ? 'Pro is active.' : 'Payment received. Pro appears as soon as Stripe confirms it.');
+      })
+      .catch((error: unknown) => {
+        if (!cancel) setAccountNotice(error instanceof Error ? error.message : 'Could not confirm the subscription.');
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [page, auth.signedIn]);
 
   useEffect(() => {
     if (!auth.signedIn) {

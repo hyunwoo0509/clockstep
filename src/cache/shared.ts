@@ -73,6 +73,16 @@ export async function startCheckout(): Promise<string> {
   return data.url;
 }
 
+export async function syncCheckout(sessionId: string): Promise<void> {
+  const response = await fetch('/api/billing/sync', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(await authHeaders()) },
+    body: JSON.stringify({ sessionId }),
+  });
+  const data = (await response.json().catch(() => null)) as { error?: string } | null;
+  if (!response.ok) throw new Error(data?.error || 'Could not confirm the subscription.');
+}
+
 export async function startBillingPortal(): Promise<string> {
   const response = await fetch('/api/billing/portal', { method: 'POST', headers: await authHeaders() });
   const data = (await response.json().catch(() => null)) as { url?: string; error?: string } | null;

@@ -6,7 +6,7 @@ import { APPROACHES } from '../src/approaches.js';
 import { getKv, requireHostedKv } from './kv.js';
 import { authorizeGeneration, authorizeSuggestion, readPlan } from './plan.js';
 import { requireUser } from './auth.js';
-import { handleBillingConfig, handleCheckout, handlePortal, handleStripeWebhook } from './billing.js';
+import { handleBillingConfig, handleCheckout, handlePortal, handleStripeSetup, handleStripeWebhook, handleSyncCheckout } from './billing.js';
 import { completeOpenRouter, OpenRouterError } from './openrouter.js';
 import { isApproachId, isProblemId, lookupGeneration, sanitizeGeneration, writeGeneration } from './generationStore.js';
 import { jsonResult, promptField, type ApiCall, type ApiResult } from './http.js';
@@ -189,6 +189,8 @@ export async function dispatch(pathname: string, call: ApiCall): Promise<ApiResu
   if (pathname === '/api/billing/config') return handleBillingConfig(call);
   if (pathname === '/api/billing/checkout') return handleCheckout(call);
   if (pathname === '/api/billing/portal') return handlePortal(call);
+  if (pathname === '/api/billing/sync') return handleSyncCheckout(call);
+  if (pathname === '/api/stripe/setup') return handleStripeSetup(call);
   if (pathname === '/api/stripe/webhook') return handleStripeWebhook(call);
   return null;
 }
