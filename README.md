@@ -1,3 +1,146 @@
-# New repo
+# Clockstep
 
-This repo was created by a Cursor cloud agent.
+Paste any coding problem, get a verified 8-bit animated video of the solution.
+
+Clockstep is a static website. You paste a problem, pick one or more approaches, and choose any model from OpenAI, Anthropic, Gemini, or OpenRouter. The model writes a JavaScript solution against a small visualization API. A sandboxed worker runs that code against the model's own tests. When the tests pass, the same event trace drives the on-screen player, the chiptune, and a 1080×1920 reel export. When they fail, you see the error instead of a made-up animation.
+
+Saved demos run with no API key: binary search, two prices solved by brute force and by a hash map, breadth-first search on a maze, and a one-row dynamic-programming hop count.
+
+![Clockstep home, with the problem composer and a live hash-map preview](docs/media/home.png)
+
+The workspace puts the problem and the model beside the player. Brute force and the hash map for the same prices problem run side by side, with step counts.
+
+![Pair of prices, brute force beside the hash map](docs/media/workspace.png)
+
+A frame from the checked-in sample export, 1080×1920:
+
+![Binary search reel frame: the midpoint 31 is too large](docs/media/reel-frame.png)
+
+The sample file is [docs/media/sample-reel.webm](docs/media/sample-reel.webm) (about five seconds, with sound). This environment's Chrome can encode H.264 but not AAC, so the exporter used the WebM fallback. In Chrome or Edge with an AAC encoder the same button writes an MP4.
+
+## How a reel is made
+
+```mermaid
+flowchart LR
+  problem[Problem text] --> identity[Canonical id and similarity]
+  identity --> cache{IndexedDB cache}
+  cache -->|hit| trace[Verified trace]
+  cache -->|miss| model[Model adapter]
+  model --> sandbox[Sandbox worker]
+  sandbox -->|tests fail| retry[One retry with the error]
+  retry --> sandbox
+  sandbox -->|tests pass| trace
+  trace --> player[Canvas player]
+  trace --> sound[Chiptune]
+  trace --> export[1080x1920 export]
+```
+
+The trace is the contract. A solution does not draw pixels. It calls `viz.caption`, `viz.array`, `viz.compare`, `viz.hash`, `viz.paint`, `viz.table`, and the other helpers in `src/sandbox/api.ts`. Each caption commits a frame. The reducer in `src/core/reduce.ts` is the only thing that turns events into a board. The player, the sound engine, and the exporter all read those frames, so a reel cannot drift from what you stepped through.
+
+The board can show several structures at once:
+
+- arrays, pointers, and range marks
+- hash maps and sets
+- stacks and queues
+- grids
+- graphs and trees
+- DP tables
+- a variables strip
+- the caption for the step
+
+Sound is synthesized in the browser. Pitch follows values on a pentatonic scale, so a compare and a swap are short square-wave blips rather than samples.
+
+## Approaches and models
+
+The home page is the product. Pick **Let AI pick**, **Show several** (brute force, then an optimal pass), or up to three named approaches. Comparison is side by side in the workspace and back to back in the exported reel, with step counts on the end card.
+
+The model field is free text. Each provider also lists a few suggestions. Those names go stale; the text field is the real control, including OpenRouter ids such as `vendor/model`. You can send the same problem to a second model and compare the verified traces.
+
+A local scorecard records, per provider and model id, whether the tests passed, whether the first try was enough, how many retries ran, latency, and step count. It lives in `localStorage`. Demos do not count, because no model was called.
+
+API keys are entered on the settings page and stored only in this browser. They are not written into the repo.
+
+## Cache
+
+Before a model is called, Clockstep looks for a verified generation.
+
+- A LeetCode number or `/problems/slug` becomes an id such as `lc:1` or `lc:two-sum`. The number and the slug are aliases of each other.
+- Anything else is `text:` plus a hash of the normalized wording.
+- If the wording is not an exact hit, token Jaccard similarity looks for a near-duplicate. Above the threshold, the site asks before reusing it.
+- A hit can have several versions (different models or approaches). The default is the best-scoring passing trace, which prefers fewer steps.
+- The cache stores the solution source, tests, trace JSON, hook title, and the model that produced it. It does not store the rendered video, so the end card can change. The last exported file can be kept beside the trace for a quick download.
+- **Regenerate (choose model)** skips the cache and stores another version.
+
+`GenerationCache` in `src/cache/types.ts` is the storage seam. `IndexedDbCache` is what the site uses. `MemoryCache` is the test double. `RemoteSharedCache` is the unimplemented shared library: `GET /v1/generations?problemId={id}` and `PUT /v1/generations` would exchange the same JSON, never the video. Similarity can stay on the client. There is no backend in this repo.
+
+The five reference programs in `src/demos/catalog.ts` are checked in. On startup they run through the same sandbox that model output uses, and the passing traces seed IndexedDB. `npm test` checks those traces against separate oracles.
+
+## Add a visualization event
+
+1. Add a variant to `VizEvent` in `src/core/types.ts`.
+2. Add a method on the recorder in `src/sandbox/api.ts`.
+3. Teach `reduceEvents` how the event changes the board, and give it a cue in `cueFor` if it should make a sound.
+4. Draw the new board field from `drawBoard`.
+5. Mention the method in `VIZ_GUIDE` inside `src/llm/prompt.ts`, or models will not call it.
+
+A new reference demo is a `DemoSpec` in `src/demos/catalog.ts` plus an oracle assertion in `src/demos/catalog.test.ts`.
+
+## Add a model provider
+
+Implement the `LlmProvider` interface in `src/llm/providers.ts` and append it to `providers`. `complete()` receives the key, the free-text model id, and an optional base URL. Do not bake the model id in as the only choice. Put one or two suggestions on the object for convenience.
+
+Browser notes:
+
+- Gemini's REST API accepts a browser key.
+- Anthropic calls send `anthropic-dangerous-direct-browser-access`.
+- OpenAI's API host blocks browser CORS. Set a base URL to a proxy you control, or call that model through OpenRouter.
+- OpenRouter uses one key and `vendor/model` ids.
+
+## Scripts
+
+```bash
+npm install
+npm test
+npm run dev
+npm run build
+npm run preview
+```
+
+`npm test` runs Vitest. It covers the reducer, the sandbox (including the step cap), demo oracles, cache identity and fuzzy match, a mocked model that fails once and then passes, and the scorecard.
+
+## Deploy
+
+`npm run build` writes a static `dist/` directory. Publish that directory.
+
+- **Vercel:** `vercel.json` rewrites every path to `index.html`.
+- **Netlify and Cloudflare Pages:** `public/_redirects` is copied into `dist/` and does the same.
+- Any other static host needs the same single-page fallback, because `/library`, `/workspace`, `/settings`, and `/scorecard` are client routes.
+
+No server is required. Keys, the scorecard, and the trace library stay in the visitor's browser.
+
+## Export
+
+The reel is 1080×1920. A title card, the animation, captions, and an end card (with step counts when you compare approaches) are drawn on a canvas. Audio is the same chiptune schedule as playback, rendered to PCM so it stays aligned.
+
+- **Chrome and Edge:** WebCodecs H.264 + AAC, muxed to MP4 with `mp4-muxer`. That is the file Instagram, YouTube Shorts, and TikTok accept.
+- **Safari:** WebCodecs is often available. If AAC or H.264 is missing, the site records in real time instead.
+- **Firefox:** WebCodecs video may exist without an AAC encoder. The fallback is `canvas.captureStream` plus `MediaRecorder`, usually WebM, recorded at playback speed.
+
+`mp4-muxer` is the library this project uses. Its author now points people at Mediabunny; the calls here stay on the muxer API the reel exporter was written against.
+
+## Layout
+
+Desktop is the primary layout: a landing composer, a workspace with the problem and model controls beside the player, a library, settings, and the scorecard. The same pages reflow under about 980px wide so a phone browser can still press play.
+
+## Project map
+
+```
+src/sandbox/     viz API, runner, worker
+src/core/        events, reducer, problem ids
+src/llm/         prompts, providers, generate-and-retry
+src/cache/       IndexedDB, memory, remote stub
+src/demos/       reference solutions that seed the library
+src/render/      pixel board and reel frame
+src/export/      timeline and MP4 or WebM
+src/pages/       home, workspace, library, settings, scorecard
+```
