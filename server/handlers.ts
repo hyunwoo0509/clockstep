@@ -1,20 +1,17 @@
 import { identifyProblem } from '../src/core/canonical.js';
-import { MAX_PROBLEM_CHARS } from '../src/core/types.js';
+import { MAX_PROBLEM_CHARS, MIN_PROBLEM_CHARS } from '../src/core/types.js';
 import { MAX_APPROACH_TOKENS, MAX_OUTPUT_TOKENS, resolveHostedModel } from '../src/llm/hosted.js';
 import { approachSystemPrompt, approachUserPrompt, GENERIC_APPROACH_NOTE, parseApproachSuggestions } from '../src/llm/suggest.js';
 import { APPROACHES } from '../src/approaches.js';
-import { hashIp } from './ip.js';
-import { getKv } from './kv.js';
-import { consumeQuota, peekGenerationQuota } from './limits.js';
+import { getKv, requireHostedKv } from './kv.js';
+import { authorizeGeneration, authorizeSuggestion, readPlan } from './plan.js';
+import { requireUser } from './auth.js';
+import { handleCheckout, handlePortal, handleStripeWebhook } from './billing.js';
 import { completeOpenRouter, OpenRouterError } from './openrouter.js';
 import { isApproachId, isProblemId, lookupGeneration, sanitizeGeneration, writeGeneration } from './generationStore.js';
 import { jsonResult, promptField, type ApiCall, type ApiResult } from './http.js';
 
 const APPROACH_TTL_SECONDS = 60 * 60 * 24 * 7;
-
-function visitorHash(call: ApiCall): string {
-  return hashIp(call.ip || 'unknown');
-}
 
 let keyWarned = false;
 
@@ -30,8 +27,12 @@ function hostedKey(): string | null {
 
 export async function handleQuota(call: ApiCall): Promise<ApiResult> {
   if (call.method !== 'GET') return jsonResult(405, { error: 'Use GET.' });
-  const quota = await peekGenerationQuota(getKv(), visitorHash(call));
-  return jsonResult(200, quota);
+  const user = await requireUser(call);
+  if (!user.ok) return jsonResult(user.status, { error: user.error, signedIn: false });
+  const store = requireHostedKv();
+  if (!store.ok) return jsonResult(503, { error: store.error });
+  const snapshot = await readPlan(store.kv, user.userId);
+  return jsonResult(200, { signedIn: true, ...snapshot });
 }
 
 export async function handleGenerations(call: ApiCall): Promise<ApiResult> {
@@ -60,6 +61,10 @@ export async function handleGenerations(call: ApiCall): Promise<ApiResult> {
 
 export async function handleGenerate(call: ApiCall): Promise<ApiResult> {
   if (call.method !== 'POST') return jsonResult(405, { error: 'Use POST.' });
+  const user = await requireUser(call);
+  if (!user.ok) return jsonResult(user.status, { error: user.error });
+  const store = requireHostedKv();
+  if (!store.ok) return jsonResult(503, { error: store.error });
   let body: unknown;
   try {
     body = await call.json();
@@ -73,35 +78,44 @@ export async function handleGenerate(call: ApiCall): Promise<ApiResult> {
   if (!model.ok) return jsonResult(400, { error: model.error });
   const system = promptField(record.system, 'system');
   if (!system.ok) return jsonResult(400, { error: system.error });
-  const user = promptField(record.user, 'user');
-  if (!user.ok) return jsonResult(400, { error: user.error });
+  const prompt = promptField(record.user, 'user');
+  if (!prompt.ok) return jsonResult(400, { error: prompt.error });
 
   const problemId = typeof record.problemId === 'string' ? record.problemId.trim() : '';
   const approachId = typeof record.approachId === 'string' ? record.approachId.trim() : '';
   const skipCache = record.skipCache === true;
   if (!skipCache && problemId && approachId && isProblemId(problemId)) {
-    const cached = await lookupGeneration(getKv(), problemId, approachId);
-    if (cached) return jsonResult(200, { cached: true, generation: cached });
+    const cached = await lookupGeneration(store.kv, problemId, approachId);
+    if (cached) {
+      const snapshot = await readPlan(store.kv, user.userId);
+      return jsonResult(200, { cached: true, generation: cached, ...snapshot });
+    }
   }
 
   const key = hostedKey();
   if (!key) return jsonResult(503, { error: 'Hosted generation is not configured.' });
 
-  const quota = await consumeQuota(getKv(), visitorHash(call), 'generation');
-  if (!quota.ok) return jsonResult(429, { error: quota.message, remaining: quota.remaining, limit: quota.limit });
+  const requestId = typeof record.usageId === 'string' ? record.usageId.trim() : '';
+  const allowed = await authorizeGeneration(store.kv, user.userId, requestId);
+  if (!allowed.ok) {
+    return jsonResult(allowed.status, {
+      error: allowed.message,
+      ...allowed.snapshot,
+    });
+  }
 
   try {
     const content = await completeOpenRouter({
       apiKey: key,
       model: model.model,
       system: system.text,
-      user: user.text,
+      user: prompt.text,
       maxTokens: MAX_OUTPUT_TOKENS,
     });
-    return jsonResult(200, { content, remaining: quota.remaining, limit: quota.limit, model: model.model });
+    return jsonResult(200, { content, ...allowed.snapshot, model: model.model });
   } catch (error) {
     const message = error instanceof OpenRouterError ? error.message : 'Hosted generation failed.';
-    return jsonResult(502, { error: message, remaining: quota.remaining, limit: quota.limit });
+    return jsonResult(502, { error: message, ...allowed.snapshot });
   }
 }
 
@@ -111,6 +125,10 @@ function approachCacheKey(problemId: string): string {
 
 export async function handleApproaches(call: ApiCall): Promise<ApiResult> {
   if (call.method !== 'POST') return jsonResult(405, { error: 'Use POST.' });
+  const user = await requireUser(call);
+  if (!user.ok) return jsonResult(user.status, { error: user.error });
+  const store = requireHostedKv();
+  if (!store.ok) return jsonResult(503, { error: store.error });
   let body: unknown;
   try {
     body = await call.json();
@@ -118,13 +136,13 @@ export async function handleApproaches(call: ApiCall): Promise<ApiResult> {
     return jsonResult(400, { error: 'Body must be JSON.' });
   }
   const problemText = body && typeof body === 'object' ? (body as { problemText?: unknown }).problemText : '';
-  if (typeof problemText !== 'string' || problemText.trim().length < 8) {
-    return jsonResult(400, { error: 'Paste a problem of at least a few words.' });
+  if (typeof problemText !== 'string' || problemText.trim().length < MIN_PROBLEM_CHARS) {
+    return jsonResult(400, { error: 'Type at least 3 characters.' });
   }
   if (problemText.length > MAX_PROBLEM_CHARS) return jsonResult(400, { error: 'Problem text is too long.' });
 
   const identity = identifyProblem(problemText);
-  const kv = getKv();
+  const kv = store.kv;
   for (const id of [identity.id, ...identity.aliases]) {
     const hit = await kv.get(approachCacheKey(id));
     if (!hit) continue;
@@ -137,8 +155,8 @@ export async function handleApproaches(call: ApiCall): Promise<ApiResult> {
     return jsonResult(200, { approaches: APPROACHES, source: 'fallback', message: GENERIC_APPROACH_NOTE });
   }
 
-  const quota = await consumeQuota(kv, visitorHash(call), 'suggest');
-  if (!quota.ok) return jsonResult(429, { error: quota.message, remaining: quota.remaining, limit: quota.limit });
+  const quota = await authorizeSuggestion(kv, user.userId);
+  if (!quota.ok) return jsonResult(quota.status, { error: quota.message });
 
   try {
     const content = await completeOpenRouter({
@@ -168,5 +186,8 @@ export async function dispatch(pathname: string, call: ApiCall): Promise<ApiResu
   if (pathname === '/api/approaches') return handleApproaches(call);
   if (pathname === '/api/generations') return handleGenerations(call);
   if (pathname === '/api/quota') return handleQuota(call);
+  if (pathname === '/api/billing/checkout') return handleCheckout(call);
+  if (pathname === '/api/billing/portal') return handlePortal(call);
+  if (pathname === '/api/stripe/webhook') return handleStripeWebhook(call);
   return null;
 }

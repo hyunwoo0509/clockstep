@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { APPROACHES, type ApproachOption } from '../approaches.js';
 import { demoEntries } from '../demos/catalog.js';
+import type { HostedQuota } from '../cache/shared.js';
+import { MIN_PROBLEM_CHARS } from '../core/types.js';
 import { DEFAULT_HOSTED_MODEL, isHostedModel } from '../llm/hosted.js';
 import type { ProviderId } from '../settings.js';
 import { providers } from '../llm/providers.js';
@@ -27,6 +29,7 @@ export function HomePage({
   suggestionNote,
   quota,
   formError,
+  signedIn,
 }: {
   composer: Composer;
   onChange: (next: Composer) => void;
@@ -35,8 +38,9 @@ export function HomePage({
   busy: boolean;
   approachOptions: ApproachOption[];
   suggestionNote: string;
-  quota: { remaining: number; limit: number } | null;
+  quota: HostedQuota | null;
   formError: string;
+  signedIn: boolean;
 }) {
   const provider = providers.find((item) => item.id === composer.providerId) ?? providers[0];
   const compareProvider = providers.find((item) => item.id === composer.compareProviderId) ?? providers[0];
@@ -197,17 +201,28 @@ export function HomePage({
             </div>
           )}
           {formError && <p className="error">{formError}</p>}
-          <button type="submit" className="primary big" disabled={busy || composer.problemText.trim().length < 8}>
+          <button
+            type="submit"
+            className={busy ? 'primary big busy' : 'primary big'}
+            disabled={busy || composer.problemText.trim().length < MIN_PROBLEM_CHARS}
+          >
             {busy ? 'Working' : 'Generate reel'}
           </button>
-          {composer.providerId === 'hosted' && quota && (
+          {busy && <p className="hint">Generating the reel. This can take a moment.</p>}
+          {!busy && composer.problemText.trim().length < MIN_PROBLEM_CHARS && (
+            <p className="hint">Type at least 3 characters. A short name like “two sum” is enough.</p>
+          )}
+          {composer.providerId === 'hosted' && signedIn && quota && (
             <p className="hint">
-              {quota.remaining} of {quota.limit} free generations left today.
+              {quota.plan === 'pro'
+                ? `Pro: ${quota.remaining} of ${quota.limit} left this week, resets Mon`
+                : `${quota.remaining} of ${quota.limit} free generations left`}
             </p>
           )}
+          {composer.providerId === 'hosted' && !signedIn && <p className="hint">Sign in for 10 free generations. No key.</p>}
           <p className="hint">
             {composer.providerId === 'hosted'
-              ? 'Free (hosted) needs no key. A verified trace is reused before any model is called.'
+              ? 'Free (hosted) needs a signed-in account. A verified trace is reused before any model is called.'
               : `${provider.corsNote} A saved key is required before generating.`}
           </p>
         </form>

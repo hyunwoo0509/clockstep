@@ -1,5 +1,14 @@
+import { authHeaders } from '../auth/token.js';
 import type { CachedGeneration } from './types.js';
 import type { SharedLibrary } from '../llm/generate.js';
+
+export interface HostedQuota {
+  plan: 'free' | 'pro';
+  used: number;
+  limit: number;
+  remaining: number;
+  resetsAt: string | null;
+}
 
 export function browserSharedLibrary(): SharedLibrary {
   return {
@@ -26,14 +35,35 @@ export function browserSharedLibrary(): SharedLibrary {
   };
 }
 
-export async function fetchHostedQuota(): Promise<{ remaining: number; limit: number } | null> {
+export async function fetchHostedQuota(): Promise<HostedQuota | null> {
   try {
-    const response = await fetch('/api/quota');
+    const response = await fetch('/api/quota', { headers: await authHeaders() });
     if (!response.ok) return null;
-    const data = (await response.json()) as { remaining?: unknown; limit?: unknown };
-    if (typeof data.remaining !== 'number' || typeof data.limit !== 'number') return null;
-    return { remaining: data.remaining, limit: data.limit };
+    const data = (await response.json()) as Partial<HostedQuota>;
+    if (data.plan !== 'free' && data.plan !== 'pro') return null;
+    if (typeof data.remaining !== 'number' || typeof data.limit !== 'number' || typeof data.used !== 'number') return null;
+    return {
+      plan: data.plan,
+      used: data.used,
+      limit: data.limit,
+      remaining: data.remaining,
+      resetsAt: typeof data.resetsAt === 'string' ? data.resetsAt : null,
+    };
   } catch {
     return null;
   }
+}
+
+export async function startCheckout(): Promise<string> {
+  const response = await fetch('/api/billing/checkout', { method: 'POST', headers: await authHeaders() });
+  const data = (await response.json().catch(() => null)) as { url?: string; error?: string } | null;
+  if (!response.ok || !data?.url) throw new Error(data?.error || 'Checkout did not start.');
+  return data.url;
+}
+
+export async function startBillingPortal(): Promise<string> {
+  const response = await fetch('/api/billing/portal', { method: 'POST', headers: await authHeaders() });
+  const data = (await response.json().catch(() => null)) as { url?: string; error?: string } | null;
+  if (!response.ok || !data?.url) throw new Error(data?.error || 'Billing portal did not open.');
+  return data.url;
 }

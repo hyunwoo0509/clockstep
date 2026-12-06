@@ -19,10 +19,12 @@ export function useRoute() {
   return { path, go };
 }
 
-export function pageName(path: string): 'home' | 'workspace' | 'library' | 'settings' | 'scorecard' {
+export function pageName(path: string): 'home' | 'workspace' | 'library' | 'settings' | 'scorecard' | 'account' | 'pricing' {
   if (path.startsWith('/workspace')) return 'workspace';
   if (path.startsWith('/library')) return 'library';
   if (path.startsWith('/settings')) return 'settings';
   if (path.startsWith('/scorecard')) return 'scorecard';
+  if (path.startsWith('/account')) return 'account';
+  if (path.startsWith('/pricing')) return 'pricing';
   return 'home';
 }

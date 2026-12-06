@@ -142,4 +142,5 @@ export const STEP_CAP = 1600;
 export const TIME_LIMIT_MS = 2500;
 export const MIN_FRAMES = 3;
 export const MAX_CODE_CHARS = 20000;
+export const MIN_PROBLEM_CHARS = 3;
 export const MAX_PROBLEM_CHARS = 8000;

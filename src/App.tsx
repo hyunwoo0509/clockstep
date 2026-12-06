@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { expandApproaches, pickerOptions, type ApproachOption } from './approaches.js';
 import { openAppCache } from './cache/browser.js';
-import { browserSharedLibrary, fetchHostedQuota } from './cache/shared.js';
+import { browserSharedLibrary, fetchHostedQuota, startBillingPortal, startCheckout, type HostedQuota } from './cache/shared.js';
 import type { CachedGeneration, GenerationCache } from './cache/types.js';
 import { demoEntries } from './demos/catalog.js';
+import { AuthBar } from './auth/AuthBar.js';
+import { useAuthState } from './auth/state.js';
 import { resolveRequest } from './llm/generate.js';
 import { DEFAULT_HOSTED_MODEL, hostedModelError } from './llm/hosted.js';
 import { getProvider } from './llm/providers.js';
 import { requestApproaches } from './llm/suggest.js';
 import { Chiptune } from './audio/live.js';
 import type { Cue } from './core/types.js';
+import { MIN_PROBLEM_CHARS } from './core/types.js';
+import { AccountPage } from './pages/AccountPage.js';
 import { HomePage, type Composer } from './pages/HomePage.js';
+import { Paywall } from './pages/Paywall.js';
+import { PricingPage } from './pages/PricingPage.js';
 import { LibraryPage } from './pages/LibraryPage.js';
 import { ScorecardPage } from './pages/ScorecardPage.js';
 import { SettingsPage } from './pages/SettingsPage.js';
@@ -57,8 +63,11 @@ export function App() {
   const [muted, setMuted] = useState(false);
   const [approachOptions, setApproachOptions] = useState<ApproachOption[]>(() => pickerOptions(null));
   const [suggestionNote, setSuggestionNote] = useState('');
-  const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
+  const [quota, setQuota] = useState<HostedQuota | null>(null);
   const [formError, setFormError] = useState('');
+  const [paywall, setPaywall] = useState(false);
+  const [accountNotice, setAccountNotice] = useState('');
+  const auth = useAuthState();
   const audioRef = useRef<Chiptune | null>(null);
   const cacheRef = useRef<GenerationCache | null>(null);
   const suggestionsRef = useRef<ApproachOption[]>([]);
@@ -103,7 +112,7 @@ export function App() {
   }, [page, session, cache]);
 
   useEffect(() => {
-    if (composer.providerId !== 'hosted') {
+    if (!auth.signedIn) {
       setQuota(null);
       return;
     }
@@ -114,11 +123,11 @@ export function App() {
     return () => {
       cancel = true;
     };
-  }, [composer.providerId, session?.running]);
+  }, [auth.signedIn, session?.running, page]);
 
   useEffect(() => {
     const text = composer.problemText.trim();
-    if (text.length < 8) {
+    if (text.length < MIN_PROBLEM_CHARS) {
       suggestionsRef.current = [];
       setApproachOptions(pickerOptions(null));
       setSuggestionNote('');
@@ -257,11 +266,41 @@ export function App() {
       running: false,
       freshIds: result.generations.filter((entry) => entry.createdAt >= started).map((entry) => entry.id),
     });
+    if (result.failures.some((failure) => failure.paywall)) setPaywall(true);
+    if (result.failures.some((failure) => failure.signIn)) auth.openSignIn();
     remember(result.generations);
+  };
+
+  const upgrade = () => {
+    void startCheckout()
+      .then((url) => {
+        window.location.href = url;
+      })
+      .catch((error: unknown) => {
+        setFormError(error instanceof Error ? error.message : 'Checkout did not start.');
+        setPaywall(false);
+      });
+  };
+
+  const manageBilling = () => {
+    void startBillingPortal()
+      .then((url) => {
+        window.location.href = url;
+      })
+      .catch((error: unknown) => setAccountNotice(error instanceof Error ? error.message : 'Billing portal did not open.'));
   };
 
   const begin = (force: boolean) => {
     setFormError('');
+    const usesHosted = composer.providerId === 'hosted' || (composer.compareOn && composer.compareProviderId === 'hosted');
+    if (usesHosted && !auth.enabled) {
+      setFormError('Sign-in is not configured for hosted generation.');
+      return;
+    }
+    if (usesHosted && !auth.signedIn) {
+      auth.openSignIn();
+      return;
+    }
     if (missingProviderKey(composer.providerId, settings)) {
       go('/settings?need=key');
       return;
@@ -302,9 +341,18 @@ export function App() {
           <a href="/scorecard" onClick={(event) => { event.preventDefault(); go('/scorecard'); }}>
             Scorecard
           </a>
+          <a href="/pricing" onClick={(event) => { event.preventDefault(); go('/pricing'); }}>
+            Pricing
+          </a>
+          <a href="/account" onClick={(event) => { event.preventDefault(); go('/account'); }}>
+            Account
+          </a>
           <a href="/settings" onClick={(event) => { event.preventDefault(); go('/settings'); }}>
             Settings
           </a>
+          <span className="account-slot">
+            <AuthBar />
+          </span>
           <button
             type="button"
             className="texty"
@@ -328,6 +376,7 @@ export function App() {
           approachOptions={approachOptions}
           suggestionNote={suggestionNote}
           quota={quota}
+          signedIn={auth.signedIn}
           formError={formError}
           onOpenDemo={(problemId) => openGenerations(demoEntries().filter((entry) => entry.problemId === problemId))}
         />
@@ -363,7 +412,19 @@ export function App() {
         />
       )}
       {page === 'scorecard' && <ScorecardPage />}
-      <footer className="foot">Free reels use Clockstep’s hosted model. Your own key stays in this browser. Traces stay in IndexedDB.</footer>
+      {page === 'pricing' && <PricingPage onUpgrade={upgrade} onHome={() => go('/')} />}
+      {page === 'account' && (
+        <AccountPage
+          signedIn={auth.signedIn}
+          usage={quota}
+          notice={accountNotice || (window.location.search.includes('checkout=success') ? 'Payment received. Pro appears after Stripe confirms it.' : '')}
+          onSignIn={auth.openSignIn}
+          onUpgrade={upgrade}
+          onManage={manageBilling}
+        />
+      )}
+      <footer className="foot">Hosted reels need a signed-in account. Your own key stays in this browser. Traces stay in IndexedDB.</footer>
+      {paywall && <Paywall onUpgrade={upgrade} onClose={() => setPaywall(false)} />}
       {fuzzy && (
         <div className="modal-back">
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="fuzzy-title">

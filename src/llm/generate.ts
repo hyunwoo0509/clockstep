@@ -6,7 +6,7 @@ import type { CachedGeneration, GenerationCache } from '../cache/types.js';
 import { formatFailure, type ExecuteResult } from '../sandbox/execute.js';
 import { runSandboxed } from '../sandbox/client.js';
 import { recordAttempt } from '../scorecard.js';
-import { HostedCacheHit } from './hosted.js';
+import { HostedCacheHit, PaywallError, SignInRequiredError } from './hosted.js';
 import { repairPrompt, retryPrompt, systemPrompt, userPrompt } from './prompt.js';
 import { parseSolution, type SolutionDraft } from './parse.js';
 import { assertModel, type LlmProvider } from './providers.js';
@@ -38,9 +38,16 @@ export interface ResolveArgs {
   confirmFuzzy?: (hit: FuzzyHit) => Promise<'use' | 'fresh'>;
 }
 
+export interface GenerationFailure {
+  label: string;
+  message: string;
+  paywall?: boolean;
+  signIn?: boolean;
+}
+
 export interface ResolveResult {
   generations: CachedGeneration[];
-  failures: { label: string; message: string }[];
+  failures: GenerationFailure[];
 }
 
 function makeId(): string {
@@ -69,6 +76,7 @@ async function completeDraft(
   user: string,
   approachId: string,
   problemId: string,
+  usageId: string,
 ): Promise<SolutionDraft> {
   const request = {
     apiKey: choice.apiKey,
@@ -78,6 +86,7 @@ async function completeDraft(
     problemId,
     approachId,
     skipCache: choice.skipCache,
+    usageId,
   };
   const raw = await choice.provider.complete({ ...request, user });
   try {
@@ -97,13 +106,14 @@ export async function generateWithModel(
   note?: string,
 ): Promise<CachedGeneration> {
   const started = Date.now();
+  const usageId = makeId();
   const system = systemPrompt();
   let retries = 0;
   let draft: SolutionDraft | null = null;
   let run: ExecuteResult | null = null;
   let error = '';
   try {
-    draft = await completeDraft(choice, system, userPrompt(problemText, approachId, note), approachId, identityIds.id);
+    draft = await completeDraft(choice, system, userPrompt(problemText, approachId, note), approachId, identityIds.id, usageId);
     run = await runSandboxed(draft.code, draft.tests, { visualizeInput: draft.visualizeInput });
     if (!successful(run)) {
       retries = 1;
@@ -114,11 +124,13 @@ export async function generateWithModel(
         retryPrompt(problemText, approachId, draft.code, error, note),
         approachId,
         identityIds.id,
+        usageId,
       );
       run = await runSandboxed(draft.code, draft.tests, { visualizeInput: draft.visualizeInput });
     }
   } catch (caught) {
     if (caught instanceof HostedCacheHit && caught.generation.trace?.frames?.length) return caught.generation;
+    if (caught instanceof PaywallError || caught instanceof SignInRequiredError) throw caught;
     const message = caught instanceof Error ? caught.message : String(caught);
     recordAttempt({
       provider: choice.provider.id,
@@ -193,7 +205,7 @@ export async function resolveRequest(args: ResolveArgs): Promise<ResolveResult> 
   }
 
   const generations: CachedGeneration[] = [];
-  const failures: { label: string; message: string }[] = [];
+  const failures: GenerationFailure[] = [];
   const jobs = args.approachIds.flatMap((approachId) => args.models.map((model) => ({ approachId, model })));
 
   for (let index = 0; index < jobs.length; index++) {
@@ -261,6 +273,8 @@ export async function resolveRequest(args: ResolveArgs): Promise<ResolveResult> 
       failures.push({
         label: `${approachLabel} · ${job.model.model}`,
         message: error instanceof Error ? error.message : String(error),
+        paywall: error instanceof PaywallError,
+        signIn: error instanceof SignInRequiredError,
       });
     }
   }

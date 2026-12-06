@@ -1,5 +1,6 @@
 import type { CachedGeneration } from '../cache/types.js';
-import { DEFAULT_HOSTED_MODEL, HostedCacheHit, VISITOR_LIMIT_MESSAGE } from './hosted.js';
+import { authHeaders } from '../auth/token.js';
+import { DEFAULT_HOSTED_MODEL, HostedCacheHit, PaywallError, SignInRequiredError, VISITOR_LIMIT_MESSAGE } from './hosted.js';
 import type { ProviderId } from '../settings.js';
 
 export interface LlmRequest {
@@ -11,6 +12,7 @@ export interface LlmRequest {
   problemId?: string;
   approachId?: string;
   skipCache?: boolean;
+  usageId?: string;
 }
 
 export interface ModelSuggestion {
@@ -90,7 +92,7 @@ export const providers: LlmProvider[] = [
     id: 'hosted',
     label: 'Free (hosted)',
     keyHint: '',
-    corsNote: 'No key. Clockstep calls OpenRouter for you, with a daily free limit. Advanced providers below use your own key.',
+    corsNote: 'Sign in. 10 free generations, then Pro is $9.99 a month. Advanced providers below use your own key.',
     defaultBaseUrl: '/api/generate',
     suggestions: [
       { id: DEFAULT_HOSTED_MODEL, note: 'Default' },
@@ -99,7 +101,7 @@ export const providers: LlmProvider[] = [
     complete: async (request) => {
       const response = await fetch('/api/generate', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(await authHeaders()) },
         body: JSON.stringify({
           model: request.model,
           system: request.system,
@@ -107,6 +109,7 @@ export const providers: LlmProvider[] = [
           problemId: request.problemId,
           approachId: request.approachId,
           skipCache: request.skipCache === true,
+          usageId: request.usageId,
         }),
       });
       const data = (await response.json().catch(() => null)) as {
@@ -115,6 +118,8 @@ export const providers: LlmProvider[] = [
         cached?: boolean;
         generation?: CachedGeneration;
       } | null;
+      if (response.status === 401) throw new SignInRequiredError(data?.error || 'Sign in to use free hosted generation.');
+      if (response.status === 402) throw new PaywallError(data?.error || 'Upgrade to Pro to keep generating.');
       if (response.status === 429) throw new Error(data?.error || VISITOR_LIMIT_MESSAGE);
       if (!response.ok) throw new Error(data?.error || 'Hosted generation failed.');
       if (data?.cached && data.generation?.trace?.frames?.length) throw new HostedCacheHit(data.generation);

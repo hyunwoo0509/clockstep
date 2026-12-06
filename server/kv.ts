@@ -39,12 +39,13 @@ export function createMemoryKv(now: () => number = Date.now): Kv {
       return live(key)?.value ?? null;
     },
     async set(key, value, ttlSeconds) {
-      rows.set(key, { value, expires: now() + ttlSeconds * 1000 });
+      const expires = ttlSeconds > 0 ? now() + ttlSeconds * 1000 : Number.POSITIVE_INFINITY;
+      rows.set(key, { value, expires });
     },
     async incr(key, ttlSeconds) {
       const row = live(key);
       const next = (row ? Number(row.value) : 0) + 1;
-      const expires = row?.expires ?? now() + ttlSeconds * 1000;
+      const expires = ttlSeconds > 0 ? (row?.expires ?? now() + ttlSeconds * 1000) : Number.POSITIVE_INFINITY;
       rows.set(key, { value: String(next), expires });
       return next;
     },
@@ -65,11 +66,12 @@ export function createUpstashKv(url: string, token: string): Kv {
       return kvString(await redis.get(key));
     },
     async set(key, value, ttlSeconds) {
-      await redis.set(key, value, { ex: ttlSeconds });
+      if (ttlSeconds > 0) await redis.set(key, value, { ex: ttlSeconds });
+      else await redis.set(key, value);
     },
     async incr(key, ttlSeconds) {
       const next = await redis.incr(key);
-      if (next === 1) await redis.expire(key, ttlSeconds);
+      if (next === 1 && ttlSeconds > 0) await redis.expire(key, ttlSeconds);
       return next;
     },
     async decr(key) {
@@ -95,6 +97,17 @@ export function getKv(): Kv {
   }
   singleton = createMemoryKv();
   return singleton;
+}
+
+export const HOSTED_STORE_ERROR = 'Hosted storage is not configured.';
+
+/** Production on Vercel must have Upstash. Local dev and tests may use memory. */
+export function requireHostedKv(): { ok: true; kv: Kv } | { ok: false; error: string } {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (url && token) return { ok: true, kv: getKv() };
+  if (process.env.VERCEL) return { ok: false, error: HOSTED_STORE_ERROR };
+  return { ok: true, kv: getKv() };
 }
 
 export function resetKvForTests() {

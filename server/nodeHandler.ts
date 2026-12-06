@@ -52,6 +52,9 @@ export async function handleNode(req: IncomingMessage, res: ServerResponse): Pro
       { get: (name) => headerGet(req, name) },
       req.socket?.remoteAddress || 'unknown',
     ),
+    authorization: headerGet(req, 'authorization'),
+    stripeSignature: headerGet(req, 'stripe-signature'),
+    rawBody: raw,
     json: async () => (raw ? JSON.parse(raw) : {}),
   };
   try {

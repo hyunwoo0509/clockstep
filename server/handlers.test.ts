@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MAX_OUTPUT_TOKENS, VISITOR_LIMIT_MESSAGE } from '../src/llm/hosted.js';
+import { MAX_OUTPUT_TOKENS } from '../src/llm/hosted.js';
 import { handleApproaches, handleGenerate, handleGenerations, handleQuota } from './handlers.js';
+import { setSessionVerifierForTests } from './auth.js';
 import type { ApiCall } from './http.js';
 import { resetKvForTests } from './kv.js';
 
@@ -39,20 +40,27 @@ function generation(frames = 3) {
   };
 }
 
-function call(method: string, path: string, body?: unknown, ip = '203.0.113.9'): ApiCall {
+function call(method: string, path: string, body?: unknown, authorization: string | null = 'Bearer test-user'): ApiCall {
   return {
     method,
     url: new URL(path, 'https://clockstep.test'),
-    ip,
+    ip: '203.0.113.9',
+    authorization,
     json: async () => body ?? {},
   };
 }
+
+beforeEach(() => {
+  setSessionVerifierForTests(async (token) => (token === 'test-user' ? 'user_test' : null));
+});
 
 afterEach(() => {
   delete process.env.OPENROUTER_API_KEY;
   delete process.env.GLOBAL_DAILY_LIMIT;
   delete process.env.UPSTASH_REDIS_REST_URL;
   delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  delete process.env.VERCEL;
+  setSessionVerifierForTests(null);
   resetKvForTests();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -71,7 +79,22 @@ describe('hosted API', () => {
     expect(JSON.stringify(denied.body)).not.toContain('203.0.113.9');
   });
 
-  it('caps tokens, then returns the daily limit message', async () => {
+  it('returns 401 when hosted generation has no session', async () => {
+    const denied = await handleGenerate(call('POST', '/api/generate', { system: 'rules', user: 'problem' }, null));
+    expect(denied.status).toBe(401);
+    const approaches = await handleApproaches(call('POST', '/api/approaches', { problemText: 'two sum' }, null));
+    expect(approaches.status).toBe(401);
+    const quota = await handleQuota(call('GET', '/api/quota', undefined, null));
+    expect(quota.status).toBe(401);
+  });
+
+  it('fails closed on Vercel when Upstash is missing', async () => {
+    process.env.VERCEL = '1';
+    const result = await handleGenerate(call('POST', '/api/generate', { system: 's', user: 'problem' }));
+    expect(result.status).toBe(503);
+  });
+
+  it('caps tokens, then asks for Pro after the free lifetime', async () => {
     process.env.OPENROUTER_API_KEY = 'test-key';
     const bodies: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
@@ -83,8 +106,9 @@ describe('hosted API', () => {
       expect(result.status).toBe(200);
     }
     const blocked = await handleGenerate(call('POST', '/api/generate', { system: 'rules', user: 'problem' }));
-    expect(blocked.status).toBe(429);
-    expect(blocked.body).toMatchObject({ error: VISITOR_LIMIT_MESSAGE, remaining: 0 });
+    expect(blocked.status).toBe(402);
+    expect(blocked.body).toMatchObject({ remaining: 0, plan: 'free' });
+    expect(JSON.stringify(blocked.body)).toMatch(/free generations/);
     const sent = JSON.parse(bodies[0] ?? '{}') as { max_tokens?: number; model?: string; response_format?: { type?: string } };
     expect(sent.max_tokens).toBe(MAX_OUTPUT_TOKENS);
     expect(sent.model).toBe('deepseek/deepseek-v4-flash');

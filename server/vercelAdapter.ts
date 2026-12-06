@@ -32,6 +32,9 @@ export async function runOnVercel(
     method: req.method ?? 'GET',
     url,
     ip: ipFromHeaders({ get: (name) => headerGet(req.headers, name) }, req.socket?.remoteAddress || 'unknown'),
+    authorization: headerGet(req.headers, 'authorization'),
+    stripeSignature: headerGet(req.headers, 'stripe-signature'),
+    rawBody: typeof req.body === 'string' ? req.body : undefined,
     json: async () => {
       if (typeof req.body === 'string') return JSON.parse(req.body);
       return req.body ?? {};

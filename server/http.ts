@@ -3,6 +3,9 @@ export interface ApiCall {
   url: URL;
   json: () => Promise<unknown>;
   ip: string;
+  authorization?: string | null;
+  rawBody?: string;
+  stripeSignature?: string | null;
 }
 
 export interface ApiResult {

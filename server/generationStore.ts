@@ -1,6 +1,6 @@
 import { approachMatches, bestOf, scoreOf } from '../src/cache/policy.js';
 import type { CachedGeneration } from '../src/cache/types.js';
-import { MAX_CODE_CHARS, MIN_FRAMES } from '../src/core/types.js';
+import { MAX_CODE_CHARS, MIN_FRAMES, MIN_PROBLEM_CHARS } from '../src/core/types.js';
 import type { Kv } from './kv.js';
 
 const MAX_JSON_CHARS = 250_000;
@@ -88,7 +88,7 @@ export function sanitizeGeneration(input: unknown): { ok: true; generation: Cach
   const events = Array.isArray(trace.events) ? trace.events.slice(0, 2000) : [];
 
   const problemText = typeof record.problemText === 'string' ? record.problemText.slice(0, 8000) : '';
-  if (problemText.trim().length < 8) return { ok: false, error: 'problemText is required.' };
+  if (problemText.trim().length < MIN_PROBLEM_CHARS) return { ok: false, error: 'problemText is required.' };
 
   const generation: CachedGeneration = {
     id: shortText(record.id, 80) ?? `shared-${problemId}-${approachId}`,

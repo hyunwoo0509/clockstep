@@ -25,6 +25,22 @@ export const GLOBAL_LIMIT_MESSAGE = 'The free pool is used up for today. Try tom
 
 export const HOSTED_MODEL_ERROR = 'Hosted mode only allows deepseek/deepseek-v4-flash and openai/gpt-5-mini.';
 
+export class PaywallError extends Error {
+  readonly paywall = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'PaywallError';
+  }
+}
+
+export class SignInRequiredError extends Error {
+  readonly signIn = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'SignInRequiredError';
+  }
+}
+
 export function isHostedModel(model: string): model is HostedModel {
   return (HOSTED_MODELS as readonly string[]).includes(model);
 }

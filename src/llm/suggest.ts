@@ -1,3 +1,4 @@
+import { authHeaders } from '../auth/token.js';
 import { APPROACHES, type ApproachOption } from '../approaches.js';
 import { getProvider } from './providers.js';
 import { VISITOR_LIMIT_MESSAGE } from './hosted.js';
@@ -96,11 +97,12 @@ export async function requestApproaches(args: {
     try {
       const response = await fetch('/api/approaches', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(await authHeaders()) },
         body: JSON.stringify({ problemText: args.problemText }),
         signal: args.signal,
       });
       const data = (await response.json().catch(() => null)) as { error?: string; approaches?: ApproachOption[]; source?: string; message?: string } | null;
+      if (response.status === 401) return generic(data?.error || 'Sign in to tailor approaches for this problem.');
       if (response.status === 429) return generic(data?.error || VISITOR_LIMIT_MESSAGE);
       if (!response.ok || !data) return generic(GENERIC_APPROACH_NOTE);
       if (data.source === 'fallback' || !Array.isArray(data.approaches)) {

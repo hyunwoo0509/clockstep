@@ -54,7 +54,7 @@ Sound is synthesized in the browser. Pitch follows values on a pentatonic scale,
 
 The home page is the product. Pick **Let AI pick**, **Show several**, or up to three approaches. For a pasted problem, a short model call proposes 2–4 approaches that fit that problem (recursion and breadth-first search for a tree, not a fixed pair like brute force and two pointers). If that call fails, the page falls back to a generic list. Comparison is side by side in the workspace and back to back in the exported reel, with step counts on the end card.
 
-**Free (hosted)** is the default. It needs no key. Advanced providers (OpenRouter, OpenAI, Anthropic, Gemini) use a key saved in this browser. Choosing one of those without a key opens Settings instead of calling the model. The model field is free text for those providers. Hosted mode only accepts `deepseek/deepseek-v4-flash` (the default) and `openai/gpt-5-mini`. You can send the same problem to a second model and compare the verified traces.
+**Free (hosted)** is the default. It needs a signed-in account: 10 free generations, then Pro at $9.99 a month. Advanced providers (OpenRouter, OpenAI, Anthropic, Gemini) use a key saved in this browser and do not need an account. Choosing one of those without a key opens Settings instead of calling the model. The model field is free text for those providers. Hosted mode only accepts `deepseek/deepseek-v4-flash` (the default) and `openai/gpt-5-mini`. You can send the same problem to a second model and compare the verified traces.
 
 A local scorecard records, per provider and model id, whether the tests passed, whether the first try was enough, how many retries ran, latency, and step count. It lives in `localStorage`. Demos do not count, because no model was called.
 
@@ -112,26 +112,42 @@ npm run preview
 
 ## Hosted mode
 
-Any visitor can generate on the Vercel deployment without bringing a key. The browser calls `/api/generate`, and that Node function calls OpenRouter with `process.env.OPENROUTER_API_KEY`. The key is never sent to the client. Hosted models are allow-listed: `deepseek/deepseek-v4-flash` (default) and `openai/gpt-5-mini`. Each completion is capped at 4096 tokens.
+Free (hosted) calls OpenRouter with `OPENROUTER_API_KEY` from `/api/generate`. The key never reaches the browser. Models are `deepseek/deepseek-v4-flash` (default) and `openai/gpt-5-mini`, capped at 4096 tokens.
 
-Abuse limits, per UTC day:
+A signed-in account is required. Anonymous visitors can still browse, play demos, and use a bring-your-own-key under Advanced with no account and no cap.
 
-- 10 generations per visitor, keyed by a hash of the IP (the raw address is not stored)
-- 20 approach-suggestion calls per visitor
-- a global cap of `GLOBAL_DAILY_LIMIT` calls (default 300), shared by generations and suggestions
+- Free: 10 generations for the life of the account (`FREE_LIFETIME_LIMIT`, default 10).
+- Pro: $9.99/month, 100 generations each ISO week, resetting Monday 00:00 UTC (`PRO_WEEKLY_LIMIT`, default 100).
+- A verified trace already in the shared cache does not count.
+- Repair and retry calls for the same generation share one use. Raw model calls still have a per-user daily safety cap (`USER_DAILY_LLM_CAP`, default 360) and the global cap `GLOBAL_DAILY_LIMIT` (default 300).
 
-Over the limit, the API returns 429 and the page shows the message (for example “Daily free limit reached, try tomorrow or add your own key”).
+Counters, subscription status, and the shared trace cache live in Upstash Redis. On Vercel, hosted generation fails closed if those env vars are missing. `npm run dev` falls back to an in-memory store.
 
-Verified traces and the limits live in Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. If they are missing, the function logs a warning and uses an in-memory store. That store resets when the instance stops, so production should set Redis.
+### Accounts and billing
+
+1. Create a Clerk application. Enable **Email** and **Google**. Add `http://localhost:5173` and `https://clockstep.vercel.app` as allowed origins. Put the publishable key in `VITE_CLERK_PUBLISHABLE_KEY` and the secret in `CLERK_SECRET_KEY`.
+2. Create a Stripe account (test mode is enough to start). `npm run stripe:setup` with `STRIPE_SECRET_KEY` set creates the Clockstep Pro product and the $9.99/month price (lookup key `clockstep_pro_monthly`) and prints the price id. Set `STRIPE_PRICE_ID` to that id.
+3. In Stripe, add a webhook endpoint `https://clockstep.vercel.app/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, and `invoice.payment_failed`. Set `STRIPE_WEBHOOK_SECRET` to the signing secret. For local tests, the Stripe CLI can forward to `http://localhost:5173/api/stripe/webhook`.
+4. Set `APP_URL` to the site origin, such as `https://clockstep.vercel.app`.
+5. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | for hosted calls | Server-side OpenRouter key |
-| `UPSTASH_REDIS_REST_URL` | recommended | Shared limits and trace cache |
-| `UPSTASH_REDIS_REST_TOKEN` | recommended | Upstash REST token |
-| `GLOBAL_DAILY_LIMIT` | no | Daily call cap, default 300 |
+| `UPSTASH_REDIS_REST_URL` | yes on Vercel | Usage, subscriptions, shared traces |
+| `UPSTASH_REDIS_REST_TOKEN` | yes on Vercel | Upstash REST token |
+| `VITE_CLERK_PUBLISHABLE_KEY` | for sign-in | Clerk publishable key, exposed to the browser |
+| `CLERK_SECRET_KEY` | for sign-in | Verifies the session JWT |
+| `STRIPE_SECRET_KEY` | for Pro | Stripe secret key |
+| `STRIPE_WEBHOOK_SECRET` | for Pro | Webhook signing secret |
+| `STRIPE_PRICE_ID` | for Pro | Monthly price from `npm run stripe:setup` |
+| `APP_URL` | for Pro | Checkout return origin |
+| `FREE_LIFETIME_LIMIT` | no | Free generations, default 10 |
+| `PRO_WEEKLY_LIMIT` | no | Pro generations per week, default 100 |
+| `USER_DAILY_LLM_CAP` | no | Raw model calls per user per day, default 360 |
+| `GLOBAL_DAILY_LIMIT` | no | Raw model calls for the whole site per day, default 300 |
 
-`npm run dev` mounts the same `/api` routes in the Vite dev server. Without the env vars, limits and the cache stay in memory and hosted calls return a clear configuration error.
+Pro renews monthly until it is canceled in the billing portal. The current period is not refunded, except where the law requires it.
 
 ## Deploy
 
@@ -143,7 +159,7 @@ Vercel project settings:
 - Build command: `npm run build`
 - Output directory: `dist`
 
-`vercel.json` sets those and rewrites every path except `/api/*` to `index.html`, so the serverless routes and the client routes (`/library`, `/workspace`, `/settings`, `/scorecard`) both work. Netlify and Cloudflare Pages still use `public/_redirects` for the static shell; hosted generation itself runs on Vercel, where the `/api` functions exist.
+`vercel.json` sets those and rewrites every path except `/api/*` to `index.html`, so the serverless routes and the client routes (`/library`, `/workspace`, `/settings`, `/scorecard`, `/pricing`, `/account`) both work. Netlify and Cloudflare Pages still use `public/_redirects` for the static shell; hosted generation itself runs on Vercel, where the `/api` functions exist.
 
 Bring-your-own-key mode still keeps keys, the scorecard, and the IndexedDB library in the visitor's browser.
 
@@ -172,6 +188,6 @@ src/demos/       reference solutions that seed the library
 src/render/      pixel board and reel frame
 src/export/      timeline and MP4 or WebM
 src/pages/       home, workspace, library, settings, scorecard
-api/             Vercel Node routes: generate, approaches, generations, quota
-server/          limits, Redis or memory store, OpenRouter proxy
+api/             Vercel Node routes: generate, approaches, generations, quota, billing, Stripe webhook
+server/          plan limits, Clerk auth, Stripe, Redis or memory store, OpenRouter proxy
 ```
