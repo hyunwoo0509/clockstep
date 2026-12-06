@@ -1,4 +1,20 @@
-export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'openrouter';
+export type ProviderId = 'hosted' | 'openai' | 'anthropic' | 'gemini' | 'openrouter';
+
+const PROVIDER_IDS: readonly ProviderId[] = ['hosted', 'openai', 'anthropic', 'gemini', 'openrouter'];
+
+export function isProviderId(value: string): value is ProviderId {
+  return (PROVIDER_IDS as readonly string[]).includes(value);
+}
+
+/** Hosted mode spends the site key. Every other provider needs a key saved in the browser. */
+export function providerNeedsKey(id: ProviderId): boolean {
+  return id !== 'hosted';
+}
+
+export function missingProviderKey(id: ProviderId, settings: Settings): boolean {
+  if (!providerNeedsKey(id)) return false;
+  return !(settings.keys[id]?.trim());
+}
 
 export interface Settings {
   keys: Partial<Record<ProviderId, string>>;
@@ -14,8 +30,8 @@ const KEY = 'clockstep.settings.v1';
 export const DEFAULT_SETTINGS: Settings = {
   keys: {},
   baseUrls: {},
-  defaultProvider: 'openrouter',
-  defaultModel: '',
+  defaultProvider: 'hosted',
+  defaultModel: 'deepseek/deepseek-v4-flash',
   endCard: 'CLOCKSTEP',
 };
 
@@ -27,7 +43,8 @@ export function loadSettings(): Settings {
     return {
       keys: parsed.keys ?? {},
       baseUrls: parsed.baseUrls ?? {},
-      defaultProvider: parsed.defaultProvider ?? DEFAULT_SETTINGS.defaultProvider,
+      defaultProvider:
+        parsed.defaultProvider && isProviderId(parsed.defaultProvider) ? parsed.defaultProvider : DEFAULT_SETTINGS.defaultProvider,
       defaultModel: parsed.defaultModel ?? '',
       endCard: parsed.endCard?.trim() || DEFAULT_SETTINGS.endCard,
     };

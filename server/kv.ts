@@ -1,0 +1,103 @@
+import { Redis } from '@upstash/redis';
+
+export interface Kv {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, ttlSeconds: number): Promise<void>;
+  incr(key: string, ttlSeconds: number): Promise<number>;
+  decr(key: string): Promise<void>;
+}
+
+export const MEMORY_KV_WARNING =
+  'UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing. Using in-memory limits and cache. These reset when the server instance stops.';
+
+/** Upstash auto-parses JSON. Counters come back as numbers. Keep both as strings for the store. */
+export function kvString(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return JSON.stringify(value);
+}
+
+interface MemoryEntry {
+  value: string;
+  expires: number;
+}
+
+export function createMemoryKv(now: () => number = Date.now): Kv {
+  const rows = new Map<string, MemoryEntry>();
+  const live = (key: string) => {
+    const row = rows.get(key);
+    if (!row) return null;
+    if (row.expires <= now()) {
+      rows.delete(key);
+      return null;
+    }
+    return row;
+  };
+  return {
+    async get(key) {
+      return live(key)?.value ?? null;
+    },
+    async set(key, value, ttlSeconds) {
+      rows.set(key, { value, expires: now() + ttlSeconds * 1000 });
+    },
+    async incr(key, ttlSeconds) {
+      const row = live(key);
+      const next = (row ? Number(row.value) : 0) + 1;
+      const expires = row?.expires ?? now() + ttlSeconds * 1000;
+      rows.set(key, { value: String(next), expires });
+      return next;
+    },
+    async decr(key) {
+      const row = live(key);
+      if (!row) return;
+      const next = Number(row.value) - 1;
+      if (next <= 0) rows.delete(key);
+      else rows.set(key, { value: String(next), expires: row.expires });
+    },
+  };
+}
+
+export function createUpstashKv(url: string, token: string): Kv {
+  const redis = new Redis({ url, token });
+  return {
+    async get(key) {
+      return kvString(await redis.get(key));
+    },
+    async set(key, value, ttlSeconds) {
+      await redis.set(key, value, { ex: ttlSeconds });
+    },
+    async incr(key, ttlSeconds) {
+      const next = await redis.incr(key);
+      if (next === 1) await redis.expire(key, ttlSeconds);
+      return next;
+    },
+    async decr(key) {
+      await redis.decr(key);
+    },
+  };
+}
+
+let singleton: Kv | null = null;
+let warned = false;
+
+export function getKv(): Kv {
+  if (singleton) return singleton;
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) {
+    singleton = createUpstashKv(url, token);
+    return singleton;
+  }
+  if (!warned) {
+    warned = true;
+    console.warn(MEMORY_KV_WARNING);
+  }
+  singleton = createMemoryKv();
+  return singleton;
+}
+
+export function resetKvForTests() {
+  singleton = null;
+  warned = false;
+}

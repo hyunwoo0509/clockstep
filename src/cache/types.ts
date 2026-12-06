@@ -30,8 +30,8 @@ export interface CachedGeneration {
 
 /**
  * Storage seam. IndexedDB is the browser implementation.
- * A future shared library implements the same methods over HTTP.
- * See `RemoteSharedCache` and the README. Do not put video bytes in the shared store.
+ * The hosted site also stores verified traces at `/api/generations` (no video).
+ * See the README. Do not put video bytes in the shared store.
  */
 export interface GenerationCache {
   list(): Promise<CachedGeneration[]>;

@@ -6,15 +6,23 @@ import type { CachedGeneration, GenerationCache } from '../cache/types';
 import { formatFailure, type ExecuteResult } from '../sandbox/execute';
 import { runSandboxed } from '../sandbox/client';
 import { recordAttempt } from '../scorecard';
+import { HostedCacheHit } from './hosted';
 import { retryPrompt, systemPrompt, userPrompt } from './prompt';
 import { parseSolution, type SolutionDraft } from './parse';
 import { assertModel, type LlmProvider } from './providers';
+import { providerNeedsKey, type ProviderId } from '../settings';
 
 export interface ModelChoice {
   provider: LlmProvider;
   model: string;
   apiKey: string;
   baseUrl?: string;
+  skipCache?: boolean;
+}
+
+export interface SharedLibrary {
+  lookup(ids: string[], approachId: string): Promise<CachedGeneration | null>;
+  store(entry: CachedGeneration): Promise<void>;
 }
 
 export interface ResolveArgs {
@@ -22,6 +30,9 @@ export interface ResolveArgs {
   approachIds: string[];
   models: ModelChoice[];
   cache: GenerationCache;
+  shared?: SharedLibrary;
+  approachNotes?: Record<string, string>;
+  approachLabels?: Record<string, string>;
   force?: boolean;
   onStatus?: (message: string) => void;
   confirmFuzzy?: (hit: FuzzyHit) => Promise<'use' | 'fresh'>;
@@ -52,13 +63,22 @@ function failureMessage(run: ExecuteResult): string {
   return parts.filter(Boolean).join('\n');
 }
 
-async function completeDraft(choice: ModelChoice, system: string, user: string, approachId: string): Promise<SolutionDraft> {
+async function completeDraft(
+  choice: ModelChoice,
+  system: string,
+  user: string,
+  approachId: string,
+  problemId: string,
+): Promise<SolutionDraft> {
   const raw = await choice.provider.complete({
     apiKey: choice.apiKey,
     model: assertModel(choice.model),
     system,
     user,
     baseUrl: choice.baseUrl,
+    problemId,
+    approachId,
+    skipCache: choice.skipCache,
   });
   return parseSolution(raw, approachId);
 }
@@ -68,6 +88,7 @@ export async function generateWithModel(
   approachId: string,
   choice: ModelChoice,
   identityIds: { id: string; title: string; aliases: string[] },
+  note?: string,
 ): Promise<CachedGeneration> {
   const started = Date.now();
   const system = systemPrompt();
@@ -76,7 +97,7 @@ export async function generateWithModel(
   let run: ExecuteResult | null = null;
   let error = '';
   try {
-    draft = await completeDraft(choice, system, userPrompt(problemText, approachId), approachId);
+    draft = await completeDraft(choice, system, userPrompt(problemText, approachId, note), approachId, identityIds.id);
     run = await runSandboxed(draft.code, draft.tests, { visualizeInput: draft.visualizeInput });
     if (!successful(run)) {
       retries = 1;
@@ -84,12 +105,14 @@ export async function generateWithModel(
       draft = await completeDraft(
         choice,
         system,
-        retryPrompt(problemText, approachId, draft.code, error),
+        retryPrompt(problemText, approachId, draft.code, error, note),
         approachId,
+        identityIds.id,
       );
       run = await runSandboxed(draft.code, draft.tests, { visualizeInput: draft.visualizeInput });
     }
   } catch (caught) {
+    if (caught instanceof HostedCacheHit && caught.generation.trace?.frames?.length) return caught.generation;
     const message = caught instanceof Error ? caught.message : String(caught);
     recordAttempt({
       provider: choice.provider.id,
@@ -169,7 +192,7 @@ export async function resolveRequest(args: ResolveArgs): Promise<ResolveResult> 
 
   for (let index = 0; index < jobs.length; index++) {
     const job = jobs[index];
-    const approachLabel = approachById(job.approachId)?.label ?? job.approachId;
+    const approachLabel = args.approachLabels?.[job.approachId] ?? approachById(job.approachId)?.label ?? job.approachId;
     args.onStatus?.(`${approachLabel} · ${job.model.model} (${index + 1}/${jobs.length})`);
     if (!args.force) {
       const pooled = entries
@@ -181,24 +204,51 @@ export async function resolveRequest(args: ResolveArgs): Promise<ResolveResult> 
       const cached = args.models.length > 1 ? bestOf(sameModel) : bestOf(pooled);
       if (cached && !generations.some((item) => item.id === cached.id)) {
         generations.push(cached);
+        if (args.shared && !cached.problemId.startsWith('demo:')) void args.shared.store(cached).catch(() => undefined);
         continue;
       }
       if (cached && generations.some((item) => item.id === cached.id)) continue;
+      if (args.shared) {
+        try {
+          const remote = await args.shared.lookup(ids, job.approachId);
+          if (remote?.trace?.frames?.length && approachMatches(remote, job.approachId) && !generations.some((item) => item.id === remote.id)) {
+            await args.cache.put(remote);
+            generations.push(remote);
+            entries.push(remote);
+            continue;
+          }
+        } catch {
+          /* A shared-cache miss still generates. */
+        }
+      }
     }
-    if (!job.model.apiKey.trim()) {
+    if (providerNeedsKey(job.model.provider.id as ProviderId) && !job.model.apiKey.trim()) {
       failures.push({
         label: `${approachLabel} · ${job.model.model || job.model.provider.label}`,
-        message: `Add a ${job.model.provider.label} API key in Settings, or open a saved demo.`,
+        message: `Add a ${job.model.provider.label} API key in Settings before generating.`,
       });
       continue;
     }
     try {
-      const created = await generateWithModel(args.problemText, job.approachId, job.model, {
-        id: ids[0] ?? identity.id,
-        title: identity.title,
-        aliases: ids.filter((id) => id !== ids[0]),
-      });
+      const created = await generateWithModel(
+        args.problemText,
+        job.approachId,
+        job.model,
+        {
+          id: ids[0] ?? identity.id,
+          title: identity.title,
+          aliases: ids.filter((id) => id !== ids[0]),
+        },
+        args.approachNotes?.[job.approachId],
+      );
       await args.cache.put(created);
+      if (args.shared) {
+        try {
+          await args.shared.store(created);
+        } catch {
+          /* The local copy is already saved. */
+        }
+      }
       generations.push(created);
       entries.push(created);
     } catch (error) {

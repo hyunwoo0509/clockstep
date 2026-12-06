@@ -52,9 +52,9 @@ Sound is synthesized in the browser. Pitch follows values on a pentatonic scale,
 
 ## Approaches and models
 
-The home page is the product. Pick **Let AI pick**, **Show several** (brute force, then an optimal pass), or up to three named approaches. Comparison is side by side in the workspace and back to back in the exported reel, with step counts on the end card.
+The home page is the product. Pick **Let AI pick**, **Show several**, or up to three approaches. For a pasted problem, a short model call proposes 2–4 approaches that fit that problem (recursion and breadth-first search for a tree, not a fixed pair like brute force and two pointers). If that call fails, the page falls back to a generic list. Comparison is side by side in the workspace and back to back in the exported reel, with step counts on the end card.
 
-The model field is free text. Each provider also lists a few suggestions. Those names go stale; the text field is the real control, including OpenRouter ids such as `vendor/model`. You can send the same problem to a second model and compare the verified traces.
+**Free (hosted)** is the default. It needs no key. Advanced providers (OpenRouter, OpenAI, Anthropic, Gemini) use a key saved in this browser. Choosing one of those without a key opens Settings instead of calling the model. The model field is free text for those providers. Hosted mode only accepts `deepseek/deepseek-v4-flash` (the default) and `openai/gpt-5-mini`. You can send the same problem to a second model and compare the verified traces.
 
 A local scorecard records, per provider and model id, whether the tests passed, whether the first try was enough, how many retries ran, latency, and step count. It lives in `localStorage`. Demos do not count, because no model was called.
 
@@ -71,7 +71,9 @@ Before a model is called, Clockstep looks for a verified generation.
 - The cache stores the solution source, tests, trace JSON, hook title, and the model that produced it. It does not store the rendered video, so the end card can change. The last exported file can be kept beside the trace for a quick download.
 - **Regenerate (choose model)** skips the cache and stores another version.
 
-`GenerationCache` in `src/cache/types.ts` is the storage seam. `IndexedDbCache` is what the site uses. `MemoryCache` is the test double. `RemoteSharedCache` is the unimplemented shared library: `GET /v1/generations?problemId={id}` and `PUT /v1/generations` would exchange the same JSON, never the video. Similarity can stay on the client. There is no backend in this repo.
+`GenerationCache` in `src/cache/types.ts` is the storage seam. `IndexedDbCache` is what the site uses. `MemoryCache` is the test double. The browser still checks IndexedDB first.
+
+On the hosted site, a miss then checks the shared store: `GET /api/generations?problemId=lc:two-sum&approachId=hash-map`. After the sandbox verifies a run, the page `POST`s that same JSON (never the video) and later visitors skip the model. Similarity stays on the client. `RemoteSharedCache` remains the note for a separate host using the older `/v1/generations` shape.
 
 The five reference programs in `src/demos/catalog.ts` are checked in. On startup they run through the same sandbox that model output uses, and the passing traces seed IndexedDB. `npm test` checks those traces against separate oracles.
 
@@ -108,15 +110,42 @@ npm run preview
 
 `npm test` runs Vitest. It covers the reducer, the sandbox (including the step cap), demo oracles, cache identity and fuzzy match, a mocked model that fails once and then passes, and the scorecard.
 
+## Hosted mode
+
+Any visitor can generate on the Vercel deployment without bringing a key. The browser calls `/api/generate`, and that Node function calls OpenRouter with `process.env.OPENROUTER_API_KEY`. The key is never sent to the client. Hosted models are allow-listed: `deepseek/deepseek-v4-flash` (default) and `openai/gpt-5-mini`. Each completion is capped at 4096 tokens.
+
+Abuse limits, per UTC day:
+
+- 10 generations per visitor, keyed by a hash of the IP (the raw address is not stored)
+- 20 approach-suggestion calls per visitor
+- a global cap of `GLOBAL_DAILY_LIMIT` calls (default 300), shared by generations and suggestions
+
+Over the limit, the API returns 429 and the page shows the message (for example “Daily free limit reached, try tomorrow or add your own key”).
+
+Verified traces and the limits live in Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. If they are missing, the function logs a warning and uses an in-memory store. That store resets when the instance stops, so production should set Redis.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | for hosted calls | Server-side OpenRouter key |
+| `UPSTASH_REDIS_REST_URL` | recommended | Shared limits and trace cache |
+| `UPSTASH_REDIS_REST_TOKEN` | recommended | Upstash REST token |
+| `GLOBAL_DAILY_LIMIT` | no | Daily call cap, default 300 |
+
+`npm run dev` mounts the same `/api` routes in the Vite dev server. Without the env vars, limits and the cache stay in memory and hosted calls return a clear configuration error.
+
 ## Deploy
 
-`npm run build` writes a static `dist/` directory. Publish that directory.
+`npm run build` writes a static `dist/` directory.
 
-- **Vercel:** `vercel.json` rewrites every path to `index.html`.
-- **Netlify and Cloudflare Pages:** `public/_redirects` is copied into `dist/` and does the same.
-- Any other static host needs the same single-page fallback, because `/library`, `/workspace`, `/settings`, and `/scorecard` are client routes.
+Vercel project settings:
 
-No server is required. Keys, the scorecard, and the trace library stay in the visitor's browser.
+- Framework: **Vite**
+- Build command: `npm run build`
+- Output directory: `dist`
+
+`vercel.json` sets those and rewrites every path except `/api/*` to `index.html`, so the serverless routes and the client routes (`/library`, `/workspace`, `/settings`, `/scorecard`) both work. Netlify and Cloudflare Pages still use `public/_redirects` for the static shell; hosted generation itself runs on Vercel, where the `/api` functions exist.
+
+Bring-your-own-key mode still keeps keys, the scorecard, and the IndexedDB library in the visitor's browser.
 
 ## Export
 
@@ -138,9 +167,11 @@ Desktop is the primary layout: a landing composer, a workspace with the problem 
 src/sandbox/     viz API, runner, worker
 src/core/        events, reducer, problem ids
 src/llm/         prompts, providers, generate-and-retry
-src/cache/       IndexedDB, memory, remote stub
+src/cache/       IndexedDB, memory, shared HTTP client
 src/demos/       reference solutions that seed the library
 src/render/      pixel board and reel frame
 src/export/      timeline and MP4 or WebM
 src/pages/       home, workspace, library, settings, scorecard
+api/             Vercel Node routes: generate, approaches, generations, quota
+server/          limits, Redis or memory store, OpenRouter proxy
 ```

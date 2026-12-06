@@ -4,6 +4,7 @@ import { identifyProblem } from '../core/canonical';
 import { demoEntries } from '../demos/catalog';
 import { clearAttempts, loadAttempts, summarize } from '../scorecard';
 import { resolveRequest } from './generate';
+import { HostedCacheHit } from './hosted';
 import { parseSolution } from './parse';
 import { assertModel, type LlmProvider } from './providers';
 
@@ -102,5 +103,99 @@ describe('generation pipeline', () => {
     expect(calls).toBe(0);
     expect(result.generations[0].id).toBe('cached-hash');
     expect(loadAttempts()).toHaveLength(0);
+  });
+
+  it('calls a hosted provider with no API key', async () => {
+    let calls = 0;
+    const provider = fakeProvider([draftJson(hashed.code)]);
+    provider.id = 'hosted';
+    provider.label = 'Free (hosted)';
+    provider.complete = async () => {
+      calls += 1;
+      return draftJson(hashed.code);
+    };
+    const result = await resolveRequest({
+      problemText: 'Find two different price indexes that add up to a budget in a brand new market stall problem about fruit.',
+      approachIds: ['hash-map'],
+      models: [{ provider, model: 'deepseek/deepseek-v4-flash', apiKey: '' }],
+      cache: new MemoryCache(),
+    });
+    expect(calls).toBe(1);
+    expect(result.failures).toHaveLength(0);
+  });
+
+  it('does not call a bring-your-own-key provider when the key is missing', async () => {
+    let calls = 0;
+    const provider = fakeProvider([]);
+    provider.complete = async () => {
+      calls += 1;
+      return draftJson(hashed.code);
+    };
+    const result = await resolveRequest({
+      problemText: 'Find two different price indexes that add up to a budget in a brand new market stall problem about fruit.',
+      approachIds: ['hash-map'],
+      models: [{ provider, model: 'lab/test-model', apiKey: '   ' }],
+      cache: new MemoryCache(),
+    });
+    expect(calls).toBe(0);
+    expect(result.failures[0]?.message).toMatch(/Settings/);
+  });
+
+  it('uses the shared library before the model', async () => {
+    let calls = 0;
+    const provider = fakeProvider([]);
+    provider.id = 'hosted';
+    provider.complete = async () => {
+      calls += 1;
+      return draftJson(hashed.code);
+    };
+    const text = 'Find two different price indexes that add up to a budget in a brand new market stall problem about fruit.';
+    const identity = identifyProblem(text);
+    const remote = {
+      ...hashed,
+      id: 'remote-hash',
+      problemId: identity.id,
+      aliases: identity.aliases,
+      problemText: text,
+      provider: 'hosted',
+      model: 'deepseek/deepseek-v4-flash',
+    };
+    const result = await resolveRequest({
+      problemText: text,
+      approachIds: ['hash-map'],
+      models: [{ provider, model: 'deepseek/deepseek-v4-flash', apiKey: '' }],
+      cache: new MemoryCache(),
+      shared: { lookup: async () => remote, store: async () => undefined },
+    });
+    expect(calls).toBe(0);
+    expect(result.generations[0]?.id).toBe('remote-hash');
+  });
+
+  it('accepts a hosted cache hit thrown by the provider', async () => {
+    const text = 'Find two different price indexes that add up to a budget in a brand new market stall problem about fruit.';
+    const identity = identifyProblem(text);
+    const remote = {
+      ...hashed,
+      id: 'hit-hash',
+      problemId: identity.id,
+      aliases: identity.aliases,
+      problemText: text,
+      provider: 'hosted',
+      model: 'deepseek/deepseek-v4-flash',
+    };
+    const provider = fakeProvider([]);
+    provider.id = 'hosted';
+    provider.complete = async () => {
+      throw new HostedCacheHit(remote);
+    };
+    const result = await resolveRequest({
+      problemText: text,
+      approachIds: ['hash-map'],
+      models: [{ provider, model: 'deepseek/deepseek-v4-flash', apiKey: '', skipCache: true }],
+      cache: new MemoryCache(),
+      force: true,
+    });
+    expect(result.failures).toHaveLength(0);
+    expect(result.generations[0]?.id).toBe('hit-hash');
   });
 });

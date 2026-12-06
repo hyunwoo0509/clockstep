@@ -1,4 +1,4 @@
-import { approachBrief } from '../approaches';
+import { approachBriefWithNote } from '../approaches';
 
 export const VIZ_GUIDE = `
 You write function solve(input, viz). Use real JavaScript for the logic. Call viz only to show the work. Every interesting moment ends with viz.caption("short sentence"). Need at least 4 captions.
@@ -47,13 +47,13 @@ export function systemPrompt(): string {
   ].join('\n');
 }
 
-export function userPrompt(problem: string, approachId: string): string {
-  return [`Approach: ${approachBrief(approachId)}`, '', 'Problem:', problem.trim()].join('\n');
+export function userPrompt(problem: string, approachId: string, note?: string): string {
+  return [`Approach: ${approachBriefWithNote(approachId, note)}`, '', 'Problem:', problem.trim()].join('\n');
 }
 
-export function retryPrompt(problem: string, approachId: string, code: string, error: string): string {
+export function retryPrompt(problem: string, approachId: string, code: string, error: string, note?: string): string {
   return [
-    userPrompt(problem, approachId),
+    userPrompt(problem, approachId, note),
     '',
     'The previous solution failed. Fix the code and the tests. Keep the same JSON shape.',
     'Previous code:',

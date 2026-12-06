@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { expandApproaches } from './approaches';
+import { expandApproaches, pickerOptions, type ApproachOption } from './approaches';
 import { openAppCache } from './cache/browser';
+import { browserSharedLibrary, fetchHostedQuota } from './cache/shared';
 import type { CachedGeneration, GenerationCache } from './cache/types';
 import { demoEntries } from './demos/catalog';
 import { resolveRequest } from './llm/generate';
+import { DEFAULT_HOSTED_MODEL, hostedModelError } from './llm/hosted';
 import { getProvider } from './llm/providers';
+import { requestApproaches } from './llm/suggest';
 import { Chiptune } from './audio/live';
 import type { Cue } from './core/types';
 import { HomePage, type Composer } from './pages/HomePage';
@@ -13,7 +16,7 @@ import { ScorecardPage } from './pages/ScorecardPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { pageName, useRoute } from './router';
-import { loadSettings, type Settings } from './settings';
+import { loadSettings, missingProviderKey, type Settings } from './settings';
 
 interface Session {
   problemText: string;
@@ -52,8 +55,15 @@ export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [fuzzy, setFuzzy] = useState<FuzzyPrompt | null>(null);
   const [muted, setMuted] = useState(false);
+  const [approachOptions, setApproachOptions] = useState<ApproachOption[]>(() => pickerOptions(null));
+  const [suggestionNote, setSuggestionNote] = useState('');
+  const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
+  const [formError, setFormError] = useState('');
   const audioRef = useRef<Chiptune | null>(null);
   const cacheRef = useRef<GenerationCache | null>(null);
+  const suggestionsRef = useRef<ApproachOption[]>([]);
+  const suggestionTask = useRef<Promise<void> | null>(null);
+  const sharedRef = useRef(browserSharedLibrary());
 
   useEffect(() => {
     let cancel = false;
@@ -91,6 +101,62 @@ export function App() {
       });
     });
   }, [page, session, cache]);
+
+  useEffect(() => {
+    if (composer.providerId !== 'hosted') {
+      setQuota(null);
+      return;
+    }
+    let cancel = false;
+    fetchHostedQuota().then((next) => {
+      if (!cancel) setQuota(next);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [composer.providerId, session?.running]);
+
+  useEffect(() => {
+    const text = composer.problemText.trim();
+    if (text.length < 8) {
+      suggestionsRef.current = [];
+      setApproachOptions(pickerOptions(null));
+      setSuggestionNote('');
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const task = requestApproaches({
+        problemText: text,
+        providerId: composer.providerId,
+        model: composer.model,
+        apiKey: settings.keys[composer.providerId] ?? '',
+        baseUrl: settings.baseUrls[composer.providerId],
+        signal: controller.signal,
+      }).then((result) => {
+        if (controller.signal.aborted) return;
+        suggestionsRef.current = result.fallback ? [] : result.approaches;
+        const options = pickerOptions(result.fallback ? null : result.approaches);
+        setApproachOptions(options);
+        setSuggestionNote(result.message);
+        const allowed = new Set(options.map((item) => item.id));
+        setComposer((current) => {
+          if (current.problemText.trim() !== text) return current;
+          const kept = current.approachIds.filter((id) => allowed.has(id));
+          if (kept.length === current.approachIds.length) return current;
+          return { ...current, approachIds: kept.length ? kept : ['auto'] };
+        });
+      });
+      suggestionTask.current = task;
+      void task.finally(() => {
+        if (suggestionTask.current === task) suggestionTask.current = null;
+      });
+    }, 700);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [composer.problemText, composer.providerId, composer.model, settings]);
 
   const playCue = (cue: Cue | null) => {
     if (muted || !cue) return;
@@ -136,29 +202,42 @@ export function App() {
     };
     setSession(nextSession);
     go('/workspace');
+    if (suggestionTask.current) {
+      await Promise.race([suggestionTask.current, new Promise((resolve) => setTimeout(resolve, 8000))]);
+    }
     const primary = getProvider(composer.providerId);
+    const modelId = (id: typeof primary.id, model: string) => (id === 'hosted' ? model.trim() || DEFAULT_HOSTED_MODEL : model);
     const models = [
       {
         provider: primary,
-        model: composer.model,
+        model: modelId(primary.id, composer.model),
         apiKey: settings.keys[primary.id] ?? '',
         baseUrl: settings.baseUrls[primary.id],
+        skipCache: force,
       },
     ];
     if (composer.compareOn && composer.compareModel.trim()) {
       const extra = getProvider(composer.compareProviderId);
       models.push({
         provider: extra,
-        model: composer.compareModel,
+        model: modelId(extra.id, composer.compareModel),
         apiKey: settings.keys[extra.id] ?? '',
         baseUrl: settings.baseUrls[extra.id],
+        skipCache: force,
       });
     }
+    const suggested = suggestionsRef.current;
     const result = await resolveRequest({
       problemText: composer.problemText,
-      approachIds: expandApproaches(composer.approachIds),
+      approachIds: expandApproaches(
+        composer.approachIds,
+        suggested.map((item) => item.id),
+      ),
+      approachNotes: Object.fromEntries(suggested.map((item) => [item.id, item.blurb])),
+      approachLabels: Object.fromEntries(suggested.map((item) => [item.id, item.label])),
       models,
       cache: library,
+      shared: sharedRef.current,
       force,
       onStatus: (status) => setSession((current) => (current ? { ...current, status } : current)),
       confirmFuzzy: (hit) =>
@@ -179,6 +258,26 @@ export function App() {
       freshIds: result.generations.filter((entry) => entry.createdAt >= started).map((entry) => entry.id),
     });
     remember(result.generations);
+  };
+
+  const begin = (force: boolean) => {
+    setFormError('');
+    if (missingProviderKey(composer.providerId, settings)) {
+      go('/settings?need=key');
+      return;
+    }
+    if (composer.compareOn && composer.compareModel.trim() && missingProviderKey(composer.compareProviderId, settings)) {
+      go('/settings?need=key');
+      return;
+    }
+    const hostedError =
+      (composer.providerId === 'hosted' ? hostedModelError(composer.model) : null) ||
+      (composer.compareOn && composer.compareProviderId === 'hosted' ? hostedModelError(composer.compareModel) : null);
+    if (hostedError) {
+      setFormError(hostedError);
+      return;
+    }
+    void run(force);
   };
 
   return (
@@ -224,8 +323,12 @@ export function App() {
         <HomePage
           composer={composer}
           onChange={setComposer}
-          onGenerate={() => void run(false)}
+          onGenerate={() => begin(false)}
           busy={session?.running ?? false}
+          approachOptions={approachOptions}
+          suggestionNote={suggestionNote}
+          quota={quota}
+          formError={formError}
           onOpenDemo={(problemId) => openGenerations(demoEntries().filter((entry) => entry.problemId === problemId))}
         />
       )}
@@ -240,7 +343,7 @@ export function App() {
           endCard={settings.endCard}
           composer={composer}
           onChange={setComposer}
-          onRegenerate={() => void run(true)}
+          onRegenerate={() => begin(true)}
           onCue={playCue}
           onSaveVideo={(id, blob) => void cacheRef.current?.saveVideo(id, blob)}
           onLoadVideo={(id) => cacheRef.current?.getVideo(id) ?? Promise.resolve(null)}
@@ -260,7 +363,7 @@ export function App() {
         />
       )}
       {page === 'scorecard' && <ScorecardPage />}
-      <footer className="foot">Static site. Traces stay in IndexedDB on this browser. No account, no install.</footer>
+      <footer className="foot">Free reels use Clockstep’s hosted model. Your own key stays in this browser. Traces stay in IndexedDB.</footer>
       {fuzzy && (
         <div className="modal-back">
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="fuzzy-title">

@@ -18,10 +18,13 @@ export function SettingsPage({ onSaved }: { onSaved: (settings: Settings) => voi
   return (
     <main className="page">
       <p className="kicker">Settings</p>
-      <h1>API keys stay on this device</h1>
+      <h1>Free hosted mode, or your own key</h1>
       <p className="lede">
-        Nothing here is sent to Clockstep. Keys live in localStorage. Suggestions are starting points; type any model id the provider currently accepts.
+        Free (hosted) needs no key. It uses Clockstep’s model, with a daily limit. Keys for Advanced providers stay in this browser and are not written into the repo.
       </p>
+      {new URLSearchParams(window.location.search).get('need') === 'key' && (
+        <p className="banner">Add an API key for the provider you picked, or switch the default to Free (hosted).</p>
+      )}
       <form
         className="settings"
         onSubmit={(event) => {
@@ -62,24 +65,28 @@ export function SettingsPage({ onSaved }: { onSaved: (settings: Settings) => voi
           <fieldset key={provider.id}>
             <legend>{provider.label}</legend>
             <p className="hint">{provider.corsNote}</p>
-            <label className="stack">
-              API key
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder={provider.keyHint}
-                value={settings.keys[provider.id] ?? ''}
-                onChange={(event) => updateKey(provider.id, event.target.value)}
-              />
-            </label>
-            <label className="stack">
-              Base URL override
-              <input
-                placeholder={provider.defaultBaseUrl}
-                value={settings.baseUrls[provider.id] ?? ''}
-                onChange={(event) => updateBase(provider.id, event.target.value)}
-              />
-            </label>
+            {provider.id !== 'hosted' && (
+              <>
+                <label className="stack">
+                  API key
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    placeholder={provider.keyHint}
+                    value={settings.keys[provider.id] ?? ''}
+                    onChange={(event) => updateKey(provider.id, event.target.value)}
+                  />
+                </label>
+                <label className="stack">
+                  Base URL override
+                  <input
+                    placeholder={provider.defaultBaseUrl}
+                    value={settings.baseUrls[provider.id] ?? ''}
+                    onChange={(event) => updateBase(provider.id, event.target.value)}
+                  />
+                </label>
+              </>
+            )}
             <div className="suggestions">
               {provider.suggestions.map((suggestion) => (
                 <button

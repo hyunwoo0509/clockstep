@@ -1,3 +1,5 @@
+import type { CachedGeneration } from '../cache/types';
+import { DEFAULT_HOSTED_MODEL, HostedCacheHit, VISITOR_LIMIT_MESSAGE } from './hosted';
 import type { ProviderId } from '../settings';
 
 export interface LlmRequest {
@@ -6,6 +8,9 @@ export interface LlmRequest {
   system: string;
   user: string;
   baseUrl?: string;
+  problemId?: string;
+  approachId?: string;
+  skipCache?: boolean;
 }
 
 export interface ModelSuggestion {
@@ -76,6 +81,42 @@ function chatCompletions(defaultUrl: string, extraHeaders: Record<string, string
 }
 
 export const providers: LlmProvider[] = [
+  {
+    id: 'hosted',
+    label: 'Free (hosted)',
+    keyHint: '',
+    corsNote: 'No key. Clockstep calls OpenRouter for you, with a daily free limit. Advanced providers below use your own key.',
+    defaultBaseUrl: '/api/generate',
+    suggestions: [
+      { id: DEFAULT_HOSTED_MODEL, note: 'Default' },
+      { id: 'openai/gpt-5-mini', note: 'Alternate' },
+    ],
+    complete: async (request) => {
+      const response = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: request.model,
+          system: request.system,
+          user: request.user,
+          problemId: request.problemId,
+          approachId: request.approachId,
+          skipCache: request.skipCache === true,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        error?: string;
+        content?: string;
+        cached?: boolean;
+        generation?: CachedGeneration;
+      } | null;
+      if (response.status === 429) throw new Error(data?.error || VISITOR_LIMIT_MESSAGE);
+      if (!response.ok) throw new Error(data?.error || 'Hosted generation failed.');
+      if (data?.cached && data.generation?.trace?.frames?.length) throw new HostedCacheHit(data.generation);
+      if (!data?.content) throw new Error('The hosted model returned an empty response.');
+      return data.content;
+    },
+  },
   {
     id: 'openai',
     label: 'OpenAI',
@@ -161,9 +202,8 @@ export const providers: LlmProvider[] = [
     corsNote: 'One key can call many labs. Model ids look like vendor/model.',
     defaultBaseUrl: 'https://openrouter.ai/api/v1/chat/completions',
     suggestions: [
-      { id: 'openai/gpt-4.1-mini', note: 'OpenAI via OpenRouter' },
-      { id: 'anthropic/claude-sonnet-4.5', note: 'Anthropic via OpenRouter' },
-      { id: 'google/gemini-2.5-flash', note: 'Gemini via OpenRouter' },
+      { id: 'deepseek/deepseek-v4-flash', note: 'Fast default' },
+      { id: 'openai/gpt-5-mini', note: 'Smaller OpenAI model' },
     ],
     complete: chatCompletions('https://openrouter.ai/api/v1/chat/completions', {
       'http-referer': typeof location === 'undefined' ? 'https://clockstep.local' : location.origin,

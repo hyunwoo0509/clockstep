@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { APPROACHES } from '../approaches';
+import { APPROACHES, type ApproachOption } from '../approaches';
 import { demoEntries } from '../demos/catalog';
+import { DEFAULT_HOSTED_MODEL, isHostedModel } from '../llm/hosted';
 import type { ProviderId } from '../settings';
 import { providers } from '../llm/providers';
 import { Stage } from '../ui/Stage';
@@ -22,12 +23,20 @@ export function HomePage({
   onGenerate,
   onOpenDemo,
   busy,
+  approachOptions,
+  suggestionNote,
+  quota,
+  formError,
 }: {
   composer: Composer;
   onChange: (next: Composer) => void;
   onGenerate: () => void;
   onOpenDemo: (problemId: string) => void;
   busy: boolean;
+  approachOptions: ApproachOption[];
+  suggestionNote: string;
+  quota: { remaining: number; limit: number } | null;
+  formError: string;
 }) {
   const provider = providers.find((item) => item.id === composer.providerId) ?? providers[0];
   const compareProvider = providers.find((item) => item.id === composer.compareProviderId) ?? providers[0];
@@ -41,12 +50,15 @@ export function HomePage({
   }, [player]);
 
   const toggleApproach = (id: string) => {
-    const option = APPROACHES.find((item) => item.id === id);
+    const option = approachOptions.find((item) => item.id === id) ?? APPROACHES.find((item) => item.id === id);
     if (option?.exclusive) {
       onChange({ ...composer, approachIds: [id] });
       return;
     }
-    const withoutExclusive = composer.approachIds.filter((item) => !APPROACHES.find((option) => option.id === item)?.exclusive);
+    const withoutExclusive = composer.approachIds.filter((item) => {
+      const known = approachOptions.find((option) => option.id === item) ?? APPROACHES.find((option) => option.id === item);
+      return !known?.exclusive;
+    });
     const next = withoutExclusive.includes(id) ? withoutExclusive.filter((item) => item !== id) : [...withoutExclusive, id].slice(0, 3);
     onChange({ ...composer, approachIds: next.length ? next : ['auto'] });
   };
@@ -83,7 +95,7 @@ export function HomePage({
           <fieldset>
             <legend>Approaches</legend>
             <div className="chips">
-              {APPROACHES.map((approach) => (
+              {approachOptions.map((approach) => (
                 <button
                   type="button"
                   key={approach.id}
@@ -96,19 +108,30 @@ export function HomePage({
                 </button>
               ))}
             </div>
+            {suggestionNote && <p className="hint">{suggestionNote}</p>}
           </fieldset>
           <div className="model-grid">
             <label>
               Provider
               <select
                 value={composer.providerId}
-                onChange={(event) => onChange({ ...composer, providerId: event.target.value as ProviderId })}
+                onChange={(event) => {
+                  const providerId = event.target.value as ProviderId;
+                  const nextModel =
+                    providerId === 'hosted' && !isHostedModel(composer.model.trim()) ? DEFAULT_HOSTED_MODEL : composer.model;
+                  onChange({ ...composer, providerId, model: nextModel });
+                }}
               >
-                {providers.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
+                <option value="hosted">Free (hosted)</option>
+                <optgroup label="Advanced">
+                  {providers
+                    .filter((item) => item.id !== 'hosted')
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                </optgroup>
               </select>
             </label>
             <label className="grow">
@@ -142,13 +165,25 @@ export function HomePage({
                 Second provider
                 <select
                   value={composer.compareProviderId}
-                  onChange={(event) => onChange({ ...composer, compareProviderId: event.target.value as ProviderId })}
+                  onChange={(event) => {
+                    const compareProviderId = event.target.value as ProviderId;
+                    const compareModel =
+                      compareProviderId === 'hosted' && !isHostedModel(composer.compareModel.trim())
+                        ? DEFAULT_HOSTED_MODEL
+                        : composer.compareModel;
+                    onChange({ ...composer, compareProviderId, compareModel });
+                  }}
                 >
-                  {providers.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
+                  <option value="hosted">Free (hosted)</option>
+                  <optgroup label="Advanced">
+                    {providers
+                      .filter((item) => item.id !== 'hosted')
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.label}
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
               </label>
               <label className="grow">
@@ -161,10 +196,20 @@ export function HomePage({
               </label>
             </div>
           )}
+          {formError && <p className="error">{formError}</p>}
           <button type="submit" className="primary big" disabled={busy || composer.problemText.trim().length < 8}>
             {busy ? 'Working' : 'Generate reel'}
           </button>
-          <p className="hint">Keys stay in this browser. A cached verified trace is reused before any model is called.</p>
+          {composer.providerId === 'hosted' && quota && (
+            <p className="hint">
+              {quota.remaining} of {quota.limit} free generations left today.
+            </p>
+          )}
+          <p className="hint">
+            {composer.providerId === 'hosted'
+              ? 'Free (hosted) needs no key. A verified trace is reused before any model is called.'
+              : `${provider.corsNote} A saved key is required before generating.`}
+          </p>
         </form>
         <aside className="preview-card">
           <p className="kicker">No key required</p>
