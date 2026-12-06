@@ -9,6 +9,9 @@ describe('viz contract in the prompt', () => {
     expect(guide).toMatch(/returns undefined/i);
     expect(guide).toMatch(/real Map/);
     expect(guide).toContain('var j = seen.get(need)');
+    expect(guide).toContain('asTree(input)');
+    expect(guide).toContain('asLevel(out)');
+    expect(guide).toContain('asList(input)');
     expect(guide).toContain('Do not write "const j = viz.lookup(...)');
     expect(guide).toMatch(/return \[j, i\]/);
   });

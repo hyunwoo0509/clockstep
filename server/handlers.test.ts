@@ -85,9 +85,10 @@ describe('hosted API', () => {
     const blocked = await handleGenerate(call('POST', '/api/generate', { system: 'rules', user: 'problem' }));
     expect(blocked.status).toBe(429);
     expect(blocked.body).toMatchObject({ error: VISITOR_LIMIT_MESSAGE, remaining: 0 });
-    const sent = JSON.parse(bodies[0] ?? '{}') as { max_tokens?: number; model?: string };
+    const sent = JSON.parse(bodies[0] ?? '{}') as { max_tokens?: number; model?: string; response_format?: { type?: string } };
     expect(sent.max_tokens).toBe(MAX_OUTPUT_TOKENS);
     expect(sent.model).toBe('deepseek/deepseek-v4-flash');
+    expect(sent.response_format).toEqual({ type: 'json_object' });
     expect(bodies[0]).not.toContain('test-key');
   });
 

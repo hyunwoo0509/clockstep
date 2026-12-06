@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { reduceEvents } from './reduce.js';
 import { validateTrace } from './validate.js';
 import type { VizEvent } from './types.js';
@@ -35,6 +35,20 @@ describe('trace reducer', () => {
     expect(board.collections.find((item) => item.name === 'frontier')?.pairs).toHaveLength(1);
     expect(board.graphs[0].nodes).toHaveLength(2);
     expect(board.graphs[0].edges[0].weight).toBe('2');
+  });
+
+  it('adds a tree node that was never registered instead of failing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const frames = reduceEvents([
+      { op: 'visit', name: 'tree', id: '4', mark: 'current', label: '4' },
+      { op: 'link', name: 'tree', from: '4', to: '2', mark: 'path' },
+      { op: 'caption', text: 'The missing nodes were added.' },
+    ]);
+    const graph = frames[0].board.graphs[0];
+    expect(graph.nodes.map((node) => node.id)).toEqual(['4', '2']);
+    expect(graph.edges[0]).toMatchObject({ from: '4', to: '2' });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('rejects a pointer that walks off the array', () => {

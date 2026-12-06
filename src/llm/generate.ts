@@ -7,7 +7,7 @@ import { formatFailure, type ExecuteResult } from '../sandbox/execute.js';
 import { runSandboxed } from '../sandbox/client.js';
 import { recordAttempt } from '../scorecard.js';
 import { HostedCacheHit } from './hosted.js';
-import { retryPrompt, systemPrompt, userPrompt } from './prompt.js';
+import { repairPrompt, retryPrompt, systemPrompt, userPrompt } from './prompt.js';
 import { parseSolution, type SolutionDraft } from './parse.js';
 import { assertModel, type LlmProvider } from './providers.js';
 import { providerNeedsKey, type ProviderId } from '../settings.js';
@@ -70,17 +70,23 @@ async function completeDraft(
   approachId: string,
   problemId: string,
 ): Promise<SolutionDraft> {
-  const raw = await choice.provider.complete({
+  const request = {
     apiKey: choice.apiKey,
     model: assertModel(choice.model),
     system,
-    user,
     baseUrl: choice.baseUrl,
     problemId,
     approachId,
     skipCache: choice.skipCache,
-  });
-  return parseSolution(raw, approachId);
+  };
+  const raw = await choice.provider.complete({ ...request, user });
+  try {
+    return parseSolution(raw, approachId);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const repaired = await choice.provider.complete({ ...request, user: repairPrompt(raw, reason), skipCache: true });
+    return parseSolution(repaired, approachId);
+  }
 }
 
 export async function generateWithModel(

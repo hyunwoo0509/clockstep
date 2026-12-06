@@ -90,8 +90,21 @@ function tableOf(state: Draft, name: string): TableView {
 
 function graphOf(state: Draft, name: string): GraphView {
   const found = state.graphs.get(name);
-  if (!found) throw new Error(`Graph "${name}" does not exist. Call viz.graph first.`);
-  return found;
+  if (found) return found;
+  const created: GraphView = { name, nodes: [], edges: [] };
+  state.graphs.set(name, created);
+  console.warn(`Clockstep viz: created missing graph "${name}".`);
+  return created;
+}
+
+function ensureNode(graph: GraphView, id: string, label?: string) {
+  const found = graph.nodes.find((node) => node.id === id);
+  if (found) return found;
+  const pos = circle(graph.nodes.length, Math.max(1, graph.nodes.length + 1));
+  const node = { id, x: pos.x, y: pos.y, mark: 'idle', label: label ?? id };
+  graph.nodes.push(node);
+  console.warn(`Clockstep viz: created missing node "${id}" on "${graph.name}".`);
+  return node;
 }
 
 function checkIndex(values: number[], index: number, what: string) {
@@ -288,20 +301,25 @@ function apply(state: Draft, event: VizEvent) {
     }
     case 'visit': {
       const graph = graphOf(state, event.name);
-      const node = graph.nodes.find((item) => item.id === event.id);
-      if (!node) throw new Error(`Unknown node "${event.id}".`);
+      const node = ensureNode(graph, event.id, event.label);
       node.mark = roleOf(event.mark);
       if (event.label) node.label = event.label;
       return;
     }
     case 'link': {
       const graph = graphOf(state, event.name);
-      const edge = graph.edges.find(
+      ensureNode(graph, event.from);
+      ensureNode(graph, event.to);
+      let edge = graph.edges.find(
         (item) =>
           (item.from === event.from && item.to === event.to) ||
           (item.from === event.to && item.to === event.from),
       );
-      if (!edge) throw new Error(`Unknown edge ${event.from}-${event.to}.`);
+      if (!edge) {
+        edge = { from: event.from, to: event.to, weight: '', mark: 'idle' };
+        graph.edges.push(edge);
+        console.warn(`Clockstep viz: created missing edge ${event.from}-${event.to} on "${graph.name}".`);
+      }
       edge.mark = event.mark;
       return;
     }

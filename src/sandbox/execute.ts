@@ -1,8 +1,9 @@
-import { cloneJson, sameValue } from '../core/equal.js';
+import { cloneJson } from '../core/equal.js';
 import { validateTrace } from '../core/validate.js';
 import type { Trace } from '../core/types.js';
 import { MAX_CODE_CHARS, STEP_CAP, TIME_LIMIT_MS } from '../core/types.js';
 import { createRecorder, type VizApi } from './api.js';
+import { sameAnswer, SANDBOX_HELPERS } from './structures.js';
 
 export interface TestCase {
   name: string;
@@ -37,7 +38,7 @@ type Solve = (input: unknown, viz: VizApi) => unknown;
 function compile(code: string): Solve {
   if (code.length > MAX_CODE_CHARS) throw new Error('Solution code is too long.');
   const wrapped = new Function(
-    `"use strict";\n${code}\nif (typeof solve !== "function") throw new Error("Define function solve(input, viz).");\nreturn solve;`,
+    `"use strict";\n${SANDBOX_HELPERS}\n${code}\nif (typeof solve !== "function") throw new Error("Define function solve(input, viz).");\nreturn solve;`,
   ) as () => Solve;
   return wrapped();
 }
@@ -75,7 +76,7 @@ export function executeSolution(code: string, tests: TestCase[], options: Execut
   const results: CaseResult[] = tests.map((test) => {
     try {
       const run = runOnce(solve, test.input, stepCap, timeLimitMs);
-      const passed = sameValue(run.actual, test.expected);
+      const passed = sameAnswer(run.actual, test.expected);
       return {
         name: test.name,
         input: test.input,

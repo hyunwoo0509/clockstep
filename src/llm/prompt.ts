@@ -52,6 +52,40 @@ Stack / queue
 - viz.stack(name) / viz.push(name, value) / viz.pop(name)
 - viz.queue(name) / viz.enqueue(name, value) / viz.dequeue(name)
 
+Trees, lists, and graphs arrive as plain JSON in input and expected. Do not read .val on the raw input.
+- Binary tree: a level-order array. null is a missing child. [4,2,7,1,3,6,9] is a full tree. [1,2,null,3] is left-skewed (1, then left 2, then left 3). var root = asTree(input) builds {val, left, right}. Return asLevel(root), an array, not the node. null.val throws.
+- viz.graph ids are stable strings you choose, such as "r", "rL", "rR". The label is the node value. Do not use the value as the id when values can repeat. Register ids in viz.graph, then viz.visit(name, id, role, label). An unknown id is added for you and does not fail the test.
+- Linked list: an array of values, [1,2,3]. var head = asList(input) builds {val, next}. Return asValues(head).
+- Graph: {"nodes":["a","b"],"edges":[["a","b"]]}. viz ids are those names as strings.
+
+Invert a binary tree like this:
+function solve(input, viz) {
+  var root = asTree(input);
+  var nodes = [], edges = [];
+  function collect(node, id) {
+    if (!node) return;
+    nodes.push({ id: id, label: String(node.val) });
+    if (node.left) { edges.push({ from: id, to: id + "L" }); collect(node.left, id + "L"); }
+    if (node.right) { edges.push({ from: id, to: id + "R" }); collect(node.right, id + "R"); }
+  }
+  collect(root, "r");
+  viz.graph("tree", nodes, edges);
+  viz.caption("The tree before swapping children.");
+  function invert(node, id) {
+    if (!node) return null;
+    viz.visit("tree", id, "current", String(node.val));
+    viz.caption("Swap children of " + node.val + ".");
+    var left = node.left, right = node.right;
+    node.left = invert(right, id + "R");
+    node.right = invert(left, id + "L");
+    return node;
+  }
+  var out = invert(root, "r");
+  viz.caption("Every left and right child has swapped.");
+  viz.caption("Level order of the inverted tree.");
+  return asLevel(out);
+}
+
 Grid, graph, table
 - viz.grid(name, stringRows) then viz.paint(name, row, col, role)
 - viz.graph(name, [{id,x,y,label}], [{from,to,weight}])
@@ -81,12 +115,23 @@ export function userPrompt(problem: string, approachId: string, note?: string): 
   return [`Approach: ${approachBriefWithNote(approachId, note)}`, '', 'Problem:', problem.trim()].join('\n');
 }
 
+export function repairPrompt(raw: string, reason: string): string {
+  return [
+    'Your previous reply was not one valid JSON object.',
+    reason,
+    'Reply again with only the JSON object. No markdown and no prose.',
+    'Previous reply:',
+    raw.slice(0, 4000),
+  ].join('\n');
+}
+
 export function retryPrompt(problem: string, approachId: string, code: string, error: string, note?: string): string {
   return [
     userPrompt(problem, approachId, note),
     '',
     'The previous solution failed. Fix the code and the tests. Keep the same JSON shape.',
     'If the result was [] or undefined, you read a viz.* return value. Those calls return undefined. Keep a real Map, Set, or array, call viz only to draw, and return the answer from solve.',
+    'If the failure mentions Unknown node or reading val, the input was a level-order array or you used a value as a viz id. Call asTree(input), return asLevel(root), and pass string ids like "r" and "rL" to viz.visit.',
     'Previous code:',
     code.slice(0, 6000),
     '',

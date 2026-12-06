@@ -54,26 +54,31 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
   return response.json() as Promise<unknown>;
 }
 
-function chatCompletions(defaultUrl: string, extraHeaders: Record<string, string>) {
+function chatCompletions(defaultUrl: string, extraHeaders: Record<string, string>, jsonObject = false) {
   return async (request: LlmRequest): Promise<string> => {
     const model = assertModel(request.model);
     const url = request.baseUrl?.trim() || defaultUrl;
-    const data = (await postJson(
-      url,
-      {
-        'content-type': 'application/json',
-        authorization: `Bearer ${request.apiKey}`,
-        ...extraHeaders,
-      },
-      {
-        model,
-        temperature: 0.2,
-        messages: [
-          { role: 'system', content: request.system },
-          { role: 'user', content: request.user },
-        ],
-      },
-    )) as { choices?: { message?: { content?: string } }[] };
+    const headers = {
+      'content-type': 'application/json',
+      authorization: `Bearer ${request.apiKey}`,
+      ...extraHeaders,
+    };
+    const body = {
+      model,
+      temperature: 0.2,
+      messages: [
+        { role: 'system', content: request.system },
+        { role: 'user', content: request.user },
+      ],
+    };
+    let data: { choices?: { message?: { content?: string } }[] };
+    try {
+      data = (await postJson(url, headers, jsonObject ? { ...body, response_format: { type: 'json_object' } } : body)) as typeof data;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!jsonObject || !/response_format|json_object/i.test(message)) throw error;
+      data = (await postJson(url, headers, body)) as typeof data;
+    }
     const content = data.choices?.[0]?.message?.content;
     if (!content) throw new Error('The model returned an empty response.');
     return content;
@@ -205,10 +210,14 @@ export const providers: LlmProvider[] = [
       { id: 'deepseek/deepseek-v4-flash', note: 'Fast default' },
       { id: 'openai/gpt-5-mini', note: 'Smaller OpenAI model' },
     ],
-    complete: chatCompletions('https://openrouter.ai/api/v1/chat/completions', {
-      'http-referer': typeof location === 'undefined' ? 'https://clockstep.local' : location.origin,
-      'x-title': 'Clockstep',
-    }),
+    complete: chatCompletions(
+      'https://openrouter.ai/api/v1/chat/completions',
+      {
+        'http-referer': typeof location === 'undefined' ? 'https://clockstep.local' : location.origin,
+        'x-title': 'Clockstep',
+      },
+      true,
+    ),
   },
 ];
 

@@ -198,4 +198,24 @@ describe('generation pipeline', () => {
     expect(result.failures).toHaveLength(0);
     expect(result.generations[0]?.id).toBe('hit-hash');
   });
+
+  it('asks the model once more when the reply is not JSON', async () => {
+    clearAttempts();
+    let calls = 0;
+    const provider = fakeProvider([]);
+    provider.complete = async () => {
+      calls += 1;
+      if (calls === 1) return 'I inverted the tree, but this is prose, not JSON. 431 characters of explanation.';
+      return draftJson(hashed.code);
+    };
+    const result = await resolveRequest({
+      problemText: 'Find two different price indexes that add up to a budget in a brand new market stall problem about fruit.',
+      approachIds: ['hash-map'],
+      models: [{ provider, model: 'lab/test-model', apiKey: 'test-key' }],
+      cache: new MemoryCache(),
+    });
+    expect(calls).toBe(2);
+    expect(result.failures).toHaveLength(0);
+    expect(result.generations[0]?.retries).toBe(0);
+  });
 });
