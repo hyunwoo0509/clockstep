@@ -1,4 +1,12 @@
-export function Paywall({ onUpgrade, onClose }: { onUpgrade: () => void; onClose: () => void }) {
+export function Paywall({
+  billingEnabled,
+  onUpgrade,
+  onClose,
+}: {
+  billingEnabled: boolean;
+  onUpgrade: () => void;
+  onClose: () => void;
+}) {
   return (
     <div className="modal-back">
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="paywall-title">
@@ -7,8 +15,8 @@ export function Paywall({ onUpgrade, onClose }: { onUpgrade: () => void; onClose
         <p>100 hosted generations each week, resetting Monday 00:00 UTC. Cancel anytime.</p>
         <p className="hint">The current period is not refunded, except where the law requires it. Cached reels stay free.</p>
         <div className="modal-actions">
-          <button type="button" className="primary" onClick={onUpgrade}>
-            Continue to checkout
+          <button type="button" className="primary" disabled={!billingEnabled} onClick={onUpgrade}>
+            {billingEnabled ? 'Continue to checkout' : 'Pro coming soon'}
           </button>
           <button type="button" onClick={onClose}>
             Not now

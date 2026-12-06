@@ -54,9 +54,21 @@ export async function fetchHostedQuota(): Promise<HostedQuota | null> {
   }
 }
 
+export async function fetchBillingEnabled(): Promise<boolean> {
+  try {
+    const response = await fetch('/api/billing/config');
+    if (!response.ok) return false;
+    const data = (await response.json()) as { enabled?: boolean };
+    return data.enabled === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function startCheckout(): Promise<string> {
   const response = await fetch('/api/billing/checkout', { method: 'POST', headers: await authHeaders() });
-  const data = (await response.json().catch(() => null)) as { url?: string; error?: string } | null;
+  const data = (await response.json().catch(() => null)) as { url?: string; error?: string; comingSoon?: boolean } | null;
+  if (data?.comingSoon) return '';
   if (!response.ok || !data?.url) throw new Error(data?.error || 'Checkout did not start.');
   return data.url;
 }

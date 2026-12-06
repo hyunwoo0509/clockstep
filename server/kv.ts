@@ -8,7 +8,15 @@ export interface Kv {
 }
 
 export const MEMORY_KV_WARNING =
-  'UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing. Using in-memory limits and cache. These reset when the server instance stops.';
+  'Redis REST URL or token is missing (UPSTASH_REDIS_REST_URL/TOKEN or KV_REST_API_URL/TOKEN). Using in-memory limits and cache. These reset when the server instance stops.';
+
+/** Marketplace Upstash uses KV_REST_API_*; the app names stay as fallbacks. */
+export function redisRestCredentials(): { url: string; token: string } | null {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim();
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+  if (!url || !token) return null;
+  return { url, token };
+}
 
 /** Upstash auto-parses JSON. Counters come back as numbers. Keep both as strings for the store. */
 export function kvString(value: unknown): string | null {
@@ -85,10 +93,9 @@ let warned = false;
 
 export function getKv(): Kv {
   if (singleton) return singleton;
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) {
-    singleton = createUpstashKv(url, token);
+  const credentials = redisRestCredentials();
+  if (credentials) {
+    singleton = createUpstashKv(credentials.url, credentials.token);
     return singleton;
   }
   if (!warned) {
@@ -103,9 +110,7 @@ export const HOSTED_STORE_ERROR = 'Hosted storage is not configured.';
 
 /** Production on Vercel must have Upstash. Local dev and tests may use memory. */
 export function requireHostedKv(): { ok: true; kv: Kv } | { ok: false; error: string } {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (url && token) return { ok: true, kv: getKv() };
+  if (redisRestCredentials()) return { ok: true, kv: getKv() };
   if (process.env.VERCEL) return { ok: false, error: HOSTED_STORE_ERROR };
   return { ok: true, kv: getKv() };
 }

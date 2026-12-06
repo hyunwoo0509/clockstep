@@ -31,6 +31,7 @@ function clockstepApiDev(): import('vite').Plugin {
 }
 
 export default defineConfig({
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   plugins: [react(), clockstepApiDev()],
   test: {
     environment: 'node',

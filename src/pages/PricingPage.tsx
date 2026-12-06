@@ -1,4 +1,12 @@
-export function PricingPage({ onUpgrade, onHome }: { onUpgrade: () => void; onHome: () => void }) {
+export function PricingPage({
+  billingEnabled,
+  onUpgrade,
+  onHome,
+}: {
+  billingEnabled: boolean;
+  onUpgrade: () => void;
+  onHome: () => void;
+}) {
   return (
     <main className="page">
       <p className="kicker">Pricing</p>
@@ -17,8 +25,8 @@ export function PricingPage({ onUpgrade, onHome }: { onUpgrade: () => void; onHo
           <p className="kicker">Pro</p>
           <h2>$9.99/month</h2>
           <p>100 generations each week. The week resets Monday 00:00 UTC. Cancel anytime.</p>
-          <button type="button" className="primary" onClick={onUpgrade}>
-            Upgrade
+          <button type="button" className="primary" disabled={!billingEnabled} onClick={onUpgrade}>
+            {billingEnabled ? 'Upgrade' : 'Pro coming soon'}
           </button>
         </article>
       </div>

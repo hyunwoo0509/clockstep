@@ -87,22 +87,37 @@ export function verifyStripePayload(raw: string, signature: string, secret: stri
   return { type: event.type, data: { object: event.data.object as unknown as Record<string, unknown> } };
 }
 
-function appUrl(): string {
-  return (process.env.APP_URL ?? '').trim().replace(/\/$/, '');
+export function appUrl(): string {
+  const configured = (process.env.APP_URL ?? '').trim().replace(/\/$/, '');
+  if (configured) return configured;
+  if (process.env.VERCEL_ENV === 'production') return 'https://clockstep.vercel.app';
+  return '';
+}
+
+/** Checkout redirect does not need a publishable key. Either name is accepted if a client reads it. */
+export function stripePublishableKey(): string {
+  return (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || process.env.VITE_STRIPE_PUBLISHABLE_KEY || '').trim();
+}
+
+export function billingConfigured(): boolean {
+  return Boolean(process.env.STRIPE_SECRET_KEY?.trim() && process.env.STRIPE_PRICE_ID?.trim() && appUrl());
 }
 
 function stripeOrError(): { ok: true; stripe: Stripe; priceId: string; appUrl: string } | { ok: false; error: string } {
-  const key = process.env.STRIPE_SECRET_KEY?.trim();
-  const priceId = process.env.STRIPE_PRICE_ID?.trim();
-  const url = appUrl();
-  if (!key || !priceId || !url) return { ok: false, error: 'Billing is not configured.' };
-  return { ok: true, stripe: new Stripe(key), priceId, appUrl: url };
+  if (!billingConfigured()) return { ok: false, error: 'Billing is not configured.' };
+  return {
+    ok: true,
+    stripe: new Stripe(process.env.STRIPE_SECRET_KEY!.trim()),
+    priceId: process.env.STRIPE_PRICE_ID!.trim(),
+    appUrl: appUrl(),
+  };
 }
 
 export async function handleCheckout(call: ApiCall): Promise<ApiResult> {
   if (call.method !== 'POST') return jsonResult(405, { error: 'Use POST.' });
   const user = await requireUser(call);
   if (!user.ok) return jsonResult(user.status, { error: user.error });
+  if (!billingConfigured()) return jsonResult(200, { comingSoon: true });
   const store = requireHostedKv();
   if (!store.ok) return jsonResult(503, { error: store.error });
   const billing = stripeOrError();
@@ -138,6 +153,11 @@ export async function handlePortal(call: ApiCall): Promise<ApiResult> {
     return_url: `${billing.appUrl}/account`,
   });
   return jsonResult(200, { url: session.url });
+}
+
+export async function handleBillingConfig(call: ApiCall): Promise<ApiResult> {
+  if (call.method !== 'GET') return jsonResult(405, { error: 'Use GET.' });
+  return jsonResult(200, { enabled: billingConfigured() });
 }
 
 export async function handleStripeWebhook(call: ApiCall): Promise<ApiResult> {

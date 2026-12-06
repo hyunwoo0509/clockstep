@@ -6,7 +6,7 @@ import { ClerkBridge } from './auth/ClerkBridge.js';
 import { App } from './App.js';
 import './styles.css';
 
-const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || import.meta.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const tree = publishableKey ? (
   <ClerkProvider publishableKey={publishableKey}>
     <ClerkBridge>

@@ -125,23 +125,24 @@ Counters, subscription status, and the shared trace cache live in Upstash Redis.
 
 ### Accounts and billing
 
-1. Create a Clerk application. Enable **Email** and **Google**. Add `http://localhost:5173` and `https://clockstep.vercel.app` as allowed origins. Put the publishable key in `VITE_CLERK_PUBLISHABLE_KEY` and the secret in `CLERK_SECRET_KEY`.
+1. Create a Clerk application. Enable **Email** and **Google**. Add `http://localhost:5173` and `https://clockstep.vercel.app` as allowed origins. The publishable key is `VITE_CLERK_PUBLISHABLE_KEY` or the Marketplace name `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. The secret is `CLERK_SECRET_KEY`.
 2. Create a Stripe account (test mode is enough to start). `npm run stripe:setup` with `STRIPE_SECRET_KEY` set creates the Clockstep Pro product and the $9.99/month price (lookup key `clockstep_pro_monthly`) and prints the price id. Set `STRIPE_PRICE_ID` to that id.
 3. In Stripe, add a webhook endpoint `https://clockstep.vercel.app/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, and `invoice.payment_failed`. Set `STRIPE_WEBHOOK_SECRET` to the signing secret. For local tests, the Stripe CLI can forward to `http://localhost:5173/api/stripe/webhook`.
 4. Set `APP_URL` to the site origin, such as `https://clockstep.vercel.app`.
-5. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+5. Set Redis to `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the Marketplace names `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | for hosted calls | Server-side OpenRouter key |
-| `UPSTASH_REDIS_REST_URL` | yes on Vercel | Usage, subscriptions, shared traces |
-| `UPSTASH_REDIS_REST_TOKEN` | yes on Vercel | Upstash REST token |
-| `VITE_CLERK_PUBLISHABLE_KEY` | for sign-in | Clerk publishable key, exposed to the browser |
+| `UPSTASH_REDIS_REST_URL` or `KV_REST_API_URL` | yes on Vercel | Usage, subscriptions, shared traces |
+| `UPSTASH_REDIS_REST_TOKEN` or `KV_REST_API_TOKEN` | yes on Vercel | Upstash REST token |
+| `VITE_CLERK_PUBLISHABLE_KEY` or `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | for sign-in | Clerk publishable key, public in the browser |
 | `CLERK_SECRET_KEY` | for sign-in | Verifies the session JWT |
-| `STRIPE_SECRET_KEY` | for Pro | Stripe secret key |
+| `STRIPE_SECRET_KEY` | for Pro | Stripe secret key. Without it, upgrade says “Pro coming soon” |
 | `STRIPE_WEBHOOK_SECRET` | for Pro | Webhook signing secret |
 | `STRIPE_PRICE_ID` | for Pro | Monthly price from `npm run stripe:setup` |
-| `APP_URL` | for Pro | Checkout return origin |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` or `VITE_STRIPE_PUBLISHABLE_KEY` | no | Optional. Checkout redirects and does not use it |
+| `APP_URL` | for Pro | Checkout return origin. Production defaults to `https://clockstep.vercel.app` |
 | `FREE_LIFETIME_LIMIT` | no | Free generations, default 10 |
 | `PRO_WEEKLY_LIMIT` | no | Pro generations per week, default 100 |
 | `USER_DAILY_LLM_CAP` | no | Raw model calls per user per day, default 360 |

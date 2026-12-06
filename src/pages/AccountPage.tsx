@@ -10,6 +10,7 @@ export function AccountPage({
   signedIn,
   usage,
   notice,
+  billingEnabled,
   onSignIn,
   onUpgrade,
   onManage,
@@ -17,6 +18,7 @@ export function AccountPage({
   signedIn: boolean;
   usage: AccountUsage | null;
   notice: string;
+  billingEnabled: boolean;
   onSignIn: () => void;
   onUpgrade: () => void;
   onManage: () => void;
@@ -44,8 +46,8 @@ export function AccountPage({
           <p className="hint">Used {usage.used}.</p>
           <div className="modal-actions">
             {usage.plan === 'free' ? (
-              <button type="button" className="primary" onClick={onUpgrade}>
-                Upgrade to Pro, $9.99/month
+              <button type="button" className="primary" disabled={!billingEnabled} onClick={onUpgrade}>
+                {billingEnabled ? 'Upgrade to Pro, $9.99/month' : 'Pro coming soon'}
               </button>
             ) : (
               <button type="button" className="primary" onClick={onManage}>

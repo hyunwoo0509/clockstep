@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { expandApproaches, pickerOptions, type ApproachOption } from './approaches.js';
 import { openAppCache } from './cache/browser.js';
-import { browserSharedLibrary, fetchHostedQuota, startBillingPortal, startCheckout, type HostedQuota } from './cache/shared.js';
+import { browserSharedLibrary, fetchBillingEnabled, fetchHostedQuota, startBillingPortal, startCheckout, type HostedQuota } from './cache/shared.js';
 import type { CachedGeneration, GenerationCache } from './cache/types.js';
 import { demoEntries } from './demos/catalog.js';
 import { AuthBar } from './auth/AuthBar.js';
@@ -66,6 +66,7 @@ export function App() {
   const [quota, setQuota] = useState<HostedQuota | null>(null);
   const [formError, setFormError] = useState('');
   const [paywall, setPaywall] = useState(false);
+  const [billingEnabled, setBillingEnabled] = useState(false);
   const [accountNotice, setAccountNotice] = useState('');
   const auth = useAuthState();
   const audioRef = useRef<Chiptune | null>(null);
@@ -110,6 +111,16 @@ export function App() {
       });
     });
   }, [page, session, cache]);
+
+  useEffect(() => {
+    let cancel = false;
+    fetchBillingEnabled().then((enabled) => {
+      if (!cancel) setBillingEnabled(enabled);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!auth.signedIn) {
@@ -272,9 +283,10 @@ export function App() {
   };
 
   const upgrade = () => {
+    if (!billingEnabled) return;
     void startCheckout()
       .then((url) => {
-        window.location.href = url;
+        if (url) window.location.href = url;
       })
       .catch((error: unknown) => {
         setFormError(error instanceof Error ? error.message : 'Checkout did not start.');
@@ -412,11 +424,12 @@ export function App() {
         />
       )}
       {page === 'scorecard' && <ScorecardPage />}
-      {page === 'pricing' && <PricingPage onUpgrade={upgrade} onHome={() => go('/')} />}
+      {page === 'pricing' && <PricingPage billingEnabled={billingEnabled} onUpgrade={upgrade} onHome={() => go('/')} />}
       {page === 'account' && (
         <AccountPage
           signedIn={auth.signedIn}
           usage={quota}
+          billingEnabled={billingEnabled}
           notice={accountNotice || (window.location.search.includes('checkout=success') ? 'Payment received. Pro appears after Stripe confirms it.' : '')}
           onSignIn={auth.openSignIn}
           onUpgrade={upgrade}
@@ -424,7 +437,7 @@ export function App() {
         />
       )}
       <footer className="foot">Hosted reels need a signed-in account. Your own key stays in this browser. Traces stay in IndexedDB.</footer>
-      {paywall && <Paywall onUpgrade={upgrade} onClose={() => setPaywall(false)} />}
+      {paywall && <Paywall billingEnabled={billingEnabled} onUpgrade={upgrade} onClose={() => setPaywall(false)} />}
       {fuzzy && (
         <div className="modal-back">
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="fuzzy-title">
