@@ -12,8 +12,8 @@
     "stripe:setup": "node scripts/stripe-setup.mjs"
   },
   "dependencies": {
-    "@clerk/backend": "^3.36.0",
-    "@clerk/clerk-react": "^5.61.12",
+    "@clerk/backend": "^3.36.2",
+    "@clerk/react": "^6.20.1",
     "@fontsource/press-start-2p": "^5.2.6",
     "@upstash/redis": "^1.35.6",
     "mp4-muxer": "^5.2.2",

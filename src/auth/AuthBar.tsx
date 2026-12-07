@@ -1,4 +1,4 @@
-import { UserButton, useAuth, useClerk } from '@clerk/clerk-react';
+import { UserButton, useAuth, useClerk } from '@clerk/react';
 import { useAuthState } from './state.js';
 
 function SignedInBar() {
@@ -11,7 +11,7 @@ function SignedInBar() {
       </button>
     );
   }
-  return <UserButton afterSignOutUrl="/" />;
+  return <UserButton />;
 }
 
 export function AuthBar() {

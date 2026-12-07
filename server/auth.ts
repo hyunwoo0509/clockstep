@@ -1,16 +1,36 @@
-import { verifyToken } from '@clerk/backend';
+import { createClerkClient } from '@clerk/backend';
 import type { ApiCall } from './http.js';
 
 export const SIGN_IN_MESSAGE = 'Sign in to use free hosted generation.';
 
 export type SessionVerifier = (token: string) => Promise<string | null>;
 
+function clerkPublishableKey(): string {
+  return (process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY || '').trim();
+}
+
+function authorizedParties(): string[] {
+  const parties = ['https://clockstep.vercel.app', 'http://localhost:5173', 'http://127.0.0.1:5173'];
+  const app = (process.env.APP_URL ?? '').trim().replace(/\/$/, '');
+  if (app && !parties.includes(app)) parties.push(app);
+  return parties;
+}
+
 async function clerkVerifier(token: string): Promise<string | null> {
-  const secret = process.env.CLERK_SECRET_KEY?.trim();
-  if (!secret) return null;
+  const secretKey = process.env.CLERK_SECRET_KEY?.trim();
+  if (!secretKey) return null;
+  const publishableKey = clerkPublishableKey();
   try {
-    const payload = await verifyToken(token, { secretKey: secret });
-    return typeof payload.sub === 'string' && payload.sub ? payload.sub : null;
+    const clerk = createClerkClient({ secretKey, ...(publishableKey ? { publishableKey } : {}) });
+    const request = new Request('https://clockstep.vercel.app/api/generate', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const state = await clerk.authenticateRequest(request, {
+      acceptsToken: 'session_token',
+      authorizedParties: authorizedParties(),
+    });
+    if (!state.isAuthenticated) return null;
+    return state.toAuth()?.userId ?? null;
   } catch {
     return null;
   }
