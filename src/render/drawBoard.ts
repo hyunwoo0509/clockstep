@@ -132,6 +132,57 @@ function drawCollection(ctx: Paint, collection: CollectionView, rect: Rect) {
   });
 }
 
+interface CellLook {
+  fill: string;
+  light: string;
+  dark: string;
+}
+
+const look = (fill: string, light: string, dark: string): CellLook => ({ fill, light, dark });
+const LAND = look('#3f8f3a', '#6cc25a', '#235a22');
+const WATER = look('#1f5fa8', '#4f93d8', '#123a68');
+const EARTH = look('#7a5230', '#a87a4c', '#4a3020');
+const SAND = look('#c9a24a', '#e8cf86', '#86672a');
+const EXTRA = [
+  look('#7a4fa0', '#a984cf', '#4a2c68'),
+  look('#2a9d9d', '#5fcfcf', '#175c5c'),
+  look('#b5486a', '#e07f9d', '#782c44'),
+  look('#8a8f3a', '#bcc268', '#555923'),
+];
+
+/** Generic value -> tile look: occupied=green, empty=blue, '#'=earth, '2'/visited-style values=sand, others hashed. */
+function cellLook(text: string): CellLook {
+  const t = text.trim();
+  switch (t) {
+    case '1':
+    case 'true':
+    case 'True':
+    case 'TRUE':
+    case 'X':
+    case 'x':
+      return LAND;
+    case '0':
+    case 'false':
+    case 'False':
+    case 'FALSE':
+    case 'O':
+    case 'o':
+    case '.':
+    case '':
+      return WATER;
+    case '#':
+      return EARTH;
+    case '2':
+      return SAND;
+    case 'S':
+    case 'G':
+      return look(palette.panel2, '#3a4a36', palette.panel);
+  }
+  let h = 0;
+  for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return EXTRA[h % EXTRA.length];
+}
+
 function drawGrid(ctx: Paint, grid: GridView, rect: Rect) {
   title(ctx, grid.name, rect);
   const body = inset({ ...rect, y: rect.y + 16, h: rect.h - 16 }, 8);
@@ -144,17 +195,31 @@ function drawGrid(ctx: Paint, grid: GridView, rect: Rect) {
     const c = index % grid.cols;
     const r = Math.floor(index / grid.cols);
     const tile = { x: ox + c * (size + 3), y: oy + r * (size + 3), w: size, h: size };
-    const wall = cell.text === '#';
-    fill(ctx, wall ? palette.wall : palette.panel2, tile);
-    if (!wall && cell.mark !== 'idle') {
+    const look = cellLook(cell.text);
+    fill(ctx, look.fill, tile);
+    // chunky 2px bevel: light top/left, dark bottom/right
+    const bevel = size >= 16 ? 2 : 1;
+    fill(ctx, look.light, { x: tile.x, y: tile.y, w: tile.w, h: bevel });
+    fill(ctx, look.light, { x: tile.x, y: tile.y, w: bevel, h: tile.h });
+    fill(ctx, look.dark, { x: tile.x, y: tile.y + tile.h - bevel, w: tile.w, h: bevel });
+    fill(ctx, look.dark, { x: tile.x + tile.w - bevel, y: tile.y, w: bevel, h: tile.h });
+    if (cell.text !== '' && cell.text !== '.') {
+      const label = cell.text.slice(0, 3);
+      setFont(ctx, Math.max(8, Math.min(24, Math.floor(size * 0.45))));
+      const width = ctx.measureText(label).width;
+      const fontPx = Math.max(8, Math.min(24, Math.floor(size * 0.45)));
+      const lx = Math.round(tile.x + (tile.w - width) / 2);
+      const ly = Math.round(tile.y + (tile.h - fontPx) / 2);
+      ctx.fillStyle = palette.ink;
+      ctx.fillText(label, lx + 2, ly + 2);
+      ctx.fillStyle = cell.text === 'S' ? palette.mint : cell.text === 'G' ? palette.coral : palette.cream;
+      ctx.fillText(label, lx, ly);
+    }
+    // highlight drawn last so it stays on top of the value fill
+    if (cell.mark !== 'idle') {
       ctx.strokeStyle = roleColor(cell.mark);
       ctx.lineWidth = 3;
       ctx.strokeRect(tile.x + 1.5, tile.y + 1.5, tile.w - 3, tile.h - 3);
-    }
-    if (!wall && cell.text !== '.') {
-      setFont(ctx, Math.max(8, Math.min(12, size - 6)));
-      ctx.fillStyle = cell.text === 'S' ? palette.mint : cell.text === 'G' ? palette.coral : palette.cream;
-      ctx.fillText(cell.text, tile.x + 3, tile.y + 3);
     }
   });
 }
