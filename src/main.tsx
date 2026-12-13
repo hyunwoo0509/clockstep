@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Analytics } from '@vercel/analytics/react';
 import { ClerkProvider } from '@clerk/react';
 import '@fontsource/press-start-2p/400.css';
 import { ClerkBridge } from './auth/ClerkBridge.js';
@@ -12,9 +13,13 @@ const tree = publishableKey ? (
     <ClerkBridge>
       <App />
     </ClerkBridge>
+    <Analytics />
   </ClerkProvider>
 ) : (
-  <App />
+  <>
+    <App />
+    <Analytics />
+  </>
 );
 
 createRoot(document.getElementById('root')!).render(<StrictMode>{tree}</StrictMode>);

@@ -9,6 +9,7 @@ import { requireUser } from './auth.js';
 import { handleBillingConfig, handleCheckout, handlePortal, handleStripeSetup, handleStripeWebhook, handleSyncCheckout } from './billing.js';
 import { completeOpenRouter, OpenRouterError } from './openrouter.js';
 import { isApproachId, isProblemId, lookupGeneration, sanitizeGeneration, writeGeneration } from './generationStore.js';
+import { handleStats, recordUsage, statsIdentity } from './stats.js';
 import { jsonResult, promptField, type ApiCall, type ApiResult } from './http.js';
 
 const APPROACH_TTL_SECONDS = 60 * 60 * 24 * 7;
@@ -44,6 +45,7 @@ export async function handleGenerations(call: ApiCall): Promise<ApiResult> {
       return jsonResult(400, { error: 'approachId is not valid.' });
     }
     const generation = await lookupGeneration(getKv(), problemId, approachId);
+    if (generation) await recordUsage('cached', await statsIdentity(call));
     return jsonResult(200, { generation });
   }
   if (call.method !== 'POST') return jsonResult(405, { error: 'Use GET or POST.' });
@@ -56,6 +58,9 @@ export async function handleGenerations(call: ApiCall): Promise<ApiResult> {
   const sanitized = sanitizeGeneration(body);
   if (!sanitized.ok) return jsonResult(400, { error: sanitized.error });
   const result = await writeGeneration(getKv(), sanitized.generation);
+  if (result === 'stored' && sanitized.generation.provider !== 'hosted') {
+    await recordUsage('byok', await statsIdentity(call));
+  }
   return jsonResult(200, { stored: result === 'stored', generation: sanitized.generation });
 }
 
@@ -88,6 +93,7 @@ export async function handleGenerate(call: ApiCall): Promise<ApiResult> {
     const cached = await lookupGeneration(store.kv, problemId, approachId);
     if (cached) {
       const snapshot = await readPlan(store.kv, user.userId);
+      await recordUsage('cached', await statsIdentity(call, user.userId));
       return jsonResult(200, { cached: true, generation: cached, ...snapshot });
     }
   }
@@ -112,6 +118,7 @@ export async function handleGenerate(call: ApiCall): Promise<ApiResult> {
       user: prompt.text,
       maxTokens: MAX_OUTPUT_TOKENS,
     });
+    await recordUsage('hosted', await statsIdentity(call, user.userId));
     return jsonResult(200, { content, ...allowed.snapshot, model: model.model });
   } catch (error) {
     const message = error instanceof OpenRouterError ? error.message : 'Hosted generation failed.';
@@ -192,5 +199,6 @@ export async function dispatch(pathname: string, call: ApiCall): Promise<ApiResu
   if (pathname === '/api/billing/sync') return handleSyncCheckout(call);
   if (pathname === '/api/stripe/setup') return handleStripeSetup(call);
   if (pathname === '/api/stripe/webhook') return handleStripeWebhook(call);
+  if (pathname === '/api/stats') return handleStats(call);
   return null;
 }
